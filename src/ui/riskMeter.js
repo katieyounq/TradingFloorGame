@@ -19,9 +19,10 @@ function limitMark() {
 
 /**
  * label: what is measured ("Portfolio DV01"); limit: positive number; format(value) -> text;
- * limitLabel: name of the limit ("DV01 limit"). Returns { node, update(value, over) }.
+ * limitLabel: name of the limit ("DV01 limit"); limitFormat(limit) -> text (defaults to format, e.g. "±$12,000/bp"
+ * for a two-sided limit). Returns { node, update(value, over) }.
  */
-export function createRiskMeter({ label, limit, format, limitLabel = 'Limit' }) {
+export function createRiskMeter({ label, limit, format, limitLabel = 'Limit', limitFormat = format }) {
   const max = limit * SCALE;
   const meter = el('meter', {
     className: 'risk-meter__bar',
@@ -45,14 +46,17 @@ export function createRiskMeter({ label, limit, format, limitLabel = 'Limit' }) 
     el('div', { className: 'risk-meter__track' }, [meter, limitMark()]),
     el('div', { className: 'risk-meter__foot' }, [
       status,
-      el('span', { className: 'muted', text: `${limitLabel} ${format(limit)}` }),
+      el('span', { className: 'muted', text: `${limitLabel} ${limitFormat(limit)}` }),
     ]),
   ]);
 
-  /** current: the risk number; over: true when it breaks the limit (from the contract). */
+  /**
+   * current: the risk number (may be signed, e.g. a short DV01 or delta; the bar shows its size, the readout keeps the
+   * sign); over: true when it breaks the limit (from the contract).
+   */
   function update(current, over) {
-    meter.value = Math.min(current, max);
-    meter.setAttribute('aria-valuetext', `${format(current)}, ${limitLabel.toLowerCase()} ${format(limit)}`);
+    meter.value = Math.min(Math.abs(current), max);
+    meter.setAttribute('aria-valuetext', `${format(current)}, ${limitLabel.toLowerCase()} ${limitFormat(limit)}`);
     value.textContent = format(current);
     status.textContent = over ? '✗ Over limit' : '✓ Within limit';
     node.classList.toggle('risk-meter--over', over);

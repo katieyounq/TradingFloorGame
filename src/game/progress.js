@@ -9,9 +9,12 @@ const LAST_LEVEL = 8;
 const MIN_SCORE = 0;
 const MAX_SCORE = 9999; // each level defines its own score scale (src/contracts.js)
 const OPTIONS_FIRST_LEVEL = 5;
+const EXAM_LEVEL = 9;      // best[9] holds the final exam's best score (0–9999)
+const EXAM_GATE_LEVEL = 8; // the exam opens once level 8 has been passed (best[8] >= 1)
+const EXAM_SCORES_KEPT = 5;
 
 function defaultProgress() {
-  return { unlocked: [FIRST_LEVEL], best: {} };
+  return { unlocked: [FIRST_LEVEL], best: {}, examScores: [] };
 }
 
 function isPlainObject(value) {
@@ -27,31 +30,43 @@ function cleanUnlocked(value) {
   return [...new Set([FIRST_LEVEL, ...levels])].sort((a, b) => a - b);
 }
 
-/** Canonical level keys only ("3", not "03" or "3.0"), so "__proto__" and other keys are rejected. */
-function isLevelKey(key) {
+/** Canonical level or exam keys only ("3", not "03" or "3.0"), so "__proto__" and other keys are rejected. */
+function isBestKey(key) {
   const level = Number(key);
-  return isLevel(level) && String(level) === key;
+  return (isLevel(level) || level === EXAM_LEVEL) && String(level) === key;
 }
 
 function isScore(value) {
   return Number.isInteger(value) && value >= MIN_SCORE && value <= MAX_SCORE;
 }
 
-/** Keeps only level keys with integer scores 0–9999; anything else is dropped. */
+/** Keeps only level keys (1–8, and 9 for the exam) with integer scores 0–9999; anything else is dropped. */
 function cleanBest(value) {
   const best = {};
   if (!isPlainObject(value)) return best;
   for (const key of Object.keys(value)) {
     const score = value[key];
-    if (isLevelKey(key) && isScore(score)) best[key] = score;
+    if (isBestKey(key) && isScore(score)) best[key] = score;
   }
   return best;
 }
 
+/** The highest EXAM_SCORES_KEPT scores, highest first. */
+function topScores(scores) {
+  return [...scores].sort((a, b) => b - a).slice(0, EXAM_SCORES_KEPT);
+}
+
+/** Keeps only integer scores 0–9999 (no names or dates), at most the top 5; anything else is dropped. */
+function cleanExamScores(value) {
+  return Array.isArray(value) ? topScores(value.filter(isScore)) : [];
+}
+
 /**
  * @param {Storage|null} storage Storage-like object with getItem
- * @returns {{ unlocked: number[], best: { [level: number]: number } }} default { unlocked: [1], best: {} } when
- *   storage is missing, unreadable or holds invalid data. Never throws.
+ * @returns {{ unlocked: number[], best: { [level: number]: number }, examScores: number[] }}
+ *   best[9] is the final exam's best score; examScores = the top 5 exam scores, highest first (integers 0–9999).
+ *   Default { unlocked: [1], best: {}, examScores: [] } when storage is missing, unreadable or holds invalid data;
+ *   invalid parts are dropped. Never throws.
  */
 export function loadProgress(storage) {
   let data;
@@ -61,17 +76,22 @@ export function loadProgress(storage) {
     return defaultProgress();
   }
   if (!isPlainObject(data)) return defaultProgress();
-  return { unlocked: cleanUnlocked(data.unlocked), best: cleanBest(data.best) };
+  return {
+    unlocked: cleanUnlocked(data.unlocked),
+    best: cleanBest(data.best),
+    examScores: cleanExamScores(data.examScores),
+  };
 }
 
 /**
  * @param {Storage|null} storage Storage-like object with setItem
- * @param {{ unlocked: number[], best: object }} progress
+ * @param {{ unlocked: number[], best: object, examScores?: number[] }} progress
  * @returns {boolean} true if saved; false if storage is missing or fails. Never throws.
  */
 export function saveProgress(storage, progress) {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ unlocked: progress.unlocked, best: progress.best }));
+    const { unlocked, best, examScores = [] } = progress;
+    storage.setItem(STORAGE_KEY, JSON.stringify({ unlocked, best, examScores }));
     return true;
   } catch {
     return false;
@@ -83,8 +103,8 @@ export function saveProgress(storage, progress) {
  * @param {{ unlocked: number[], best: object }} progress
  * @param {number} level 1–8
  * @param {{ correct: number, passed: boolean }} result
- * @returns {{ unlocked: number[], best: object }} best[level] = max(previous, correct); on a pass, level + 1 is
- *   unlocked (up to level 8)
+ * @returns {{ unlocked: number[], best: object, examScores: number[] }} best[level] = max(previous, correct); on a
+ *   pass, level + 1 is unlocked (up to level 8); examScores carried over unchanged
  */
 export function recordResult(progress, level, { correct, passed }) {
   const best = { ...progress.best };
@@ -92,15 +112,32 @@ export function recordResult(progress, level, { correct, passed }) {
   const unlocked = [...progress.unlocked];
   if (passed && level < LAST_LEVEL && !unlocked.includes(level + 1)) unlocked.push(level + 1);
   unlocked.sort((a, b) => a - b);
-  return { unlocked, best };
+  return { ...progress, unlocked, best };
 }
 
 /**
- * @param {{ unlocked: number[] }} progress
- * @param {'bonds'|'options'} deskId
- * @returns {boolean} bonds: always; options: once level 5 is unlocked (level 4 passed)
+ * Records a finished final exam. Does not mutate `progress`.
+ * @param {{ unlocked: number[], best: object, examScores?: number[] }} progress
+ * @param {number} score  integer 0–9999 (examResult's score)
+ * @returns {{ unlocked: number[], best: object, examScores: number[] }} best[9] = max(previous, score);
+ *   examScores = top 5 of the previous scores plus this one, highest first (numbers only, no names or dates)
+ * @throws {RangeError} unless score is an integer 0–9999
+ */
+export function recordExam(progress, score) {
+  if (!isScore(score)) throw new RangeError('recordExam: score must be an integer 0–9999');
+  const best = { ...progress.best };
+  best[EXAM_LEVEL] = Object.hasOwn(best, EXAM_LEVEL) ? Math.max(best[EXAM_LEVEL], score) : score;
+  return { ...progress, best, examScores: topScores([...(progress.examScores ?? []), score]) };
+}
+
+/**
+ * @param {{ unlocked: number[], best: object }} progress
+ * @param {'bonds'|'options'|'exam'} deskId
+ * @returns {boolean} bonds: always; options: once level 5 is unlocked (level 4 passed); exam: once level 8 has
+ *   been passed (best[8] >= 1)
  */
 export function isDeskUnlocked(progress, deskId) {
   if (deskId === 'bonds') return true;
+  if (deskId === 'exam') return (progress.best?.[EXAM_GATE_LEVEL] ?? 0) >= 1;
   return deskId === 'options' && progress.unlocked.includes(OPTIONS_FIRST_LEVEL);
 }

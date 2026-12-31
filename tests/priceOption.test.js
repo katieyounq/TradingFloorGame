@@ -88,7 +88,7 @@ test('edge and pnl: customer buys at your ask (edge ask − true), sells at your
     const [bid, ask] = quoteAround(q, 0.6 * q.uncertainty);
     const r = resolveQuote(q, bid, ask);
     assert.deepEqual(Object.keys(r).sort(),
-      ['customer', 'edge', 'halfSpread', 'pnl', 'price', 'side', 'spreadToUncertainty', 'trueValue']);
+      ['customer', 'edge', 'halfSpread', 'pnl', 'price', 'side', 'spreadToUncertainty', 'trueValue', 'trueVol']);
     assertClose(r.halfSpread, (ask - bid) / 2, 1e-12);
     assertClose(r.spreadToUncertainty, r.halfSpread / q.uncertainty, 1e-12);
     if (r.side === 'buys') {
@@ -231,4 +231,31 @@ test("calibration (3,000 rounds) reproduces pass-rate shape by half-spread / unc
   assertClose(rates[1], 0.59, 0.06, label);
   assertClose(rates[1.5], 0.14, 0.06, label);
   assert.ok(Math.min(rates[0.5], rates[0.75]) > Math.max(rates[0], rates[1], rates[1.5]), label);
+});
+
+test('quotes carry uncertaintyVolPoints = sigmaGap; uncertainty = vega × uncertaintyVolPoints', () => {
+  for (const q of quotes) {
+    assert.equal(q.uncertaintyVolPoints, q.sigmaGap);
+    assertClose(q.uncertainty, bsGreeks(q.option, q.market).vega * q.uncertaintyVolPoints, 1e-9);
+  }
+});
+
+test('resolveQuote reveals trueVol: trueValue is bsPrice at it; within ±2.5 σgap; independent of the price quoted', () => {
+  let sum = 0;
+  let sumSquares = 0;
+  for (const q of quotes) {
+    const a = resolveQuote(q, ...quoteAround(q, 0.5 * q.uncertainty));
+    const b = resolveQuote(q, ...quoteAround(q, 1.5 * q.uncertainty));
+    assert.equal(a.trueVol, b.trueVol);
+    assert.equal(a.trueValue, bsPrice(q.option, { ...q.market, vol: a.trueVol }));
+    const z = ((a.trueVol - q.market.vol) * 100) / q.sigmaGap;
+    assert.ok(Math.abs(z) <= 2.5 + 1e-9, `z ${z}`);
+    sum += z;
+    sumSquares += z * z;
+  }
+  // Normal truncated at ±2.5: mean 0, variance 1 − 2·2.5·φ(2.5) / (2Φ(2.5) − 1) = 1 − 5 × 0.017528 / 0.987581 = 0.9113.
+  // 2,400 quotes: s.e. of the mean ~0.02, of the variance ~0.026.
+  const n = quotes.length;
+  assertClose(sum / n, 0, 0.08, 'mean z');
+  assertClose(sumSquares / n - (sum / n) ** 2, 0.9113, 0.1, 'variance of z');
 });

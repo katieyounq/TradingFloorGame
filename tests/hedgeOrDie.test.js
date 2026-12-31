@@ -4,6 +4,8 @@ import {
   HEDGE_OR_DIE, createHedgeRound, hedgeStep, hedgeOutcome, benchmarkHedges, hedgeResult,
 } from '../src/game/hedgeOrDie.js';
 import { bsPrice, bsGreeks } from '../src/engine/options.js';
+import { createRng } from '../src/sim/random.js';
+import { gbmPath } from '../src/sim/index.js';
 import { assertClose } from './helpers.js';
 
 const STEPS = 30;
@@ -297,4 +299,140 @@ test('withinBudget = |costs| <= costBudget, and hedgeResult.passed = !breached &
     }
     assert.equal(hedgeOutcome(round, benchmarkHedges(round)).withinBudget, true, 'the benchmark is within budget');
   }
+});
+
+/** A hand-built round on a flat path at constant implied vol (only the fields hedgeStep uses). */
+function flatRound({ type = 'call', strike = 5000, days = 10, spot = 5000, rate = 0, divYield = 0, vol = 0.2 } = {}) {
+  return {
+    option: { type, strike, days },
+    market: { spot, rate, divYield, vol },
+    path: Array(STEPS + 1).fill(spot),
+    impliedVol: Array(STEPS + 1).fill(vol),
+  };
+}
+
+test('hedgeStep.breakEvenMove = √(2·|theta| / |gamma|) from bsGreeks (theta per day, gamma per point)', () => {
+  for (const round of rounds.slice(0, 50)) {
+    for (const step of [0, 13, 30]) {
+      const { greeks } = optionAt(round, step);
+      // Same ratio for the short position: contracts × multiplier cancels.
+      const position = { theta: -10 * 100 * greeks.theta, gamma: -10 * 100 * greeks.gamma };
+      const expected = Math.sqrt((2 * Math.abs(position.theta)) / Math.abs(position.gamma));
+      assertClose(hedgeStep(round, step).breakEvenMove, expected, 1e-9);
+    }
+  }
+  // Hand calculation: spot 5,000, strike 5,000, 10 days, vol 20%, r = 3%, q = 1.5%, call.
+  // T = 10/365, σ√T = 0.033104, d1 = ((0.03 − 0.015 + 0.02) × T) / 0.033104 = 0.028966, N'(d1) = 0.398775,
+  // e^(−qT) = 0.999589, e^(−rT) = 0.999178, N(d1) = 0.511554, N(d2) = 0.498351.
+  // gamma = e^(−qT) N'(d1) / (S σ √T) = 0.0024085 per point;
+  // annual theta = −S e^(−qT) N'(d1) σ / (2√T) − r K e^(−rT) N(d2) + q S e^(−qT) N(d1) = −1204.37 − 74.69 + 38.34
+  //   = −1240.72; per day −3.39924. Break-even = √(2 × 3.39924 / 0.0024085) = 53.13 points a day.
+  const hand = flatRound({ rate: 0.03, divYield: 0.015 });
+  assertClose(hedgeStep(hand, 0).breakEvenMove, 53.13, 0.02);
+});
+
+test('breakEvenMove is the one-day standard deviation S·σ/√365 when r = q = 0, so it rises with vol', () => {
+  // With r = q = 0: |theta| = S N'(d1) σ / (2√T) / 365 and gamma = N'(d1) / (S σ √T), so 2|theta| / gamma = S²σ²/365
+  // for any strike and expiry (Hull, Options, Futures and Other Derivatives, theta-gamma relation for a
+  // delta-neutral book: Θ + ½σ²S²Γ = rΠ = 0).
+  for (const vol of [0.12, 0.2, 0.35]) {
+    for (const strike of [4900, 5000, 5100]) {
+      for (const step of [0, 15, 29]) {
+        const move = hedgeStep(flatRound({ vol, strike }), step).breakEvenMove;
+        assertClose(move, (5000 * vol) / Math.sqrt(365), 1e-6, `vol ${vol} strike ${strike} step ${step}`);
+      }
+    }
+  }
+  const low = hedgeStep(flatRound({ vol: 0.15 }), 0).breakEvenMove;
+  const high = hedgeStep(flatRound({ vol: 0.25 }), 0).breakEvenMove;
+  assertClose(high / low, 0.25 / 0.15, 1e-9, 'proportional to vol');
+});
+
+test('breakEvenMove through time for ATM options: near-constant; with r > q it falls toward expiry for calls only', () => {
+  // With rates, 2|theta|/gamma = S²σ²/365 × (1 + carry / decay), carry/decay ∝ √T (the decay term grows as 1/√T).
+  // For a call the carry −rK e^(−rT) N(d2) + q S e^(−qT) N(d1) adds to the decay (r > q), so break-even falls
+  // toward expiry; for a put it subtracts, so break-even rises toward expiry. Either way it stays within ~5% of
+  // S·σ/√365 at these rates and expiries: break-even is roughly a one-day standard deviation, not a function of time.
+  const oneDay = (5000 * 0.2) / Math.sqrt(365);
+  for (const type of ['call', 'put']) {
+    const round = flatRound({ type, rate: 0.05, divYield: 0.01, days: 14 });
+    const moves = Array.from({ length: STEPS + 1 }, (_, step) => hedgeStep(round, step).breakEvenMove);
+    for (let step = 1; step <= STEPS; step += 1) {
+      if (type === 'call') assert.ok(moves[step] < moves[step - 1], `call falls toward expiry at step ${step}`);
+      else assert.ok(moves[step] > moves[step - 1], `put rises toward expiry at step ${step}`);
+    }
+    for (const move of moves) assert.ok(Math.abs(move / oneDay - 1) < 0.05, `${type} ${move} vs ${oneDay}`);
+  }
+});
+
+test('breakEvenMove is null at expiry and when gamma is 0', () => {
+  // A 5-day option expires at the last step (daysLeft 0).
+  assert.equal(hedgeStep(flatRound({ days: 5 }), STEPS).breakEvenMove, null);
+  assert.ok(hedgeStep(flatRound({ days: 5 }), STEPS - 1).breakEvenMove > 0);
+  // Far out of the money at a tiny vol with a day left, the normal density underflows: gamma is exactly 0.
+  const dead = flatRound({ strike: 10000, vol: 0.01, days: 5 });
+  assert.equal(optionAt(dead, 24).greeks.gamma, 0);
+  assert.equal(hedgeStep(dead, 24).breakEvenMove, null);
+  for (const round of rounds) assert.ok(hedgeStep(round, STEPS).breakEvenMove > 0, 'game rounds never reach expiry');
+});
+
+test('hedgeResult: realisedVol = √(Σ r² / T) over the path log returns (T = 5/365); impliedVol = starting implied', () => {
+  // Known answer: alternating log returns ±0.005 over 30 steps of 1/6 day: √(30 × 0.005² / (5/365)) = 0.005 × √2190
+  // = 0.233987.
+  const base = rounds[0];
+  const path = [5000];
+  for (let step = 0; step < STEPS; step += 1) path.push(path[step] * Math.exp(step % 2 === 0 ? 0.005 : -0.005));
+  assertClose(hedgeResult({ ...base, path }, strategies.none()).realisedVol, 0.233987, 1e-6);
+  for (const round of rounds) {
+    const result = hedgeResult(round, strategies.daily(round));
+    const returns = round.path.slice(1).map((level, i) => Math.log(level / round.path[i]));
+    assertClose(result.realisedVol, Math.sqrt(returns.reduce((a, r) => a + r * r, 0) / (5 / 365)), 1e-12);
+    assert.equal(result.impliedVol, round.market.vol);
+    assert.equal(result.impliedVol, round.impliedVol[0], 'the starting implied vol, before any shift');
+  }
+});
+
+test('realisedVol matches the vol the path was generated at (same step length as gbmPath)', () => {
+  // 2,000 GBM paths at σ = 20% with the round's timing (5 days, 30 steps). E[Σr²/T] = σ² + (σ²/2)²·dt ≈ σ²;
+  // s.d. of one estimate of σ² ≈ σ²·√(2/30) = 0.0103, so the mean over 2,000 has s.e. 0.00023: tolerance 0.001.
+  const rng = createRng(4242);
+  const base = rounds[0];
+  let sumSquares = 0;
+  const n = 2000;
+  for (let i = 0; i < n; i += 1) {
+    const path = gbmPath(rng, { spot: 5000, vol: 0.2, years: 5 / 365, steps: STEPS });
+    sumSquares += hedgeResult({ ...base, path }, strategies.none()).realisedVol ** 2;
+  }
+  assertClose(sumSquares / n, 0.04, 0.001);
+});
+
+test('over many rounds realisedVol averages implied + the generated gap (U(−3, +3), mean 0)', () => {
+  // E[realised − implied] = E[gap] + estimator bias = 0 − σ/(4n) per round (E[σ̂] ≈ σ(1 − 1/(4n)), n = 30 returns),
+  // about −0.17 vol points at 20%. Per-round s.d. of realised − implied ≈ √(3 + (σ/√60 in points)²) ≈ 3.1 vol points,
+  // so over 3,000 rounds the s.e. is ~0.06: tolerance 0.25 vol points.
+  let sumGap = 0;
+  let sumBias = 0;
+  const n = 3000;
+  for (let seed = 50000; seed < 50000 + n; seed += 1) {
+    const round = createHedgeRound(seed);
+    const { realisedVol, impliedVol } = hedgeResult(round, strategies.none());
+    sumGap += (realisedVol - impliedVol) * 100;
+    sumBias -= (impliedVol * 100) / (4 * STEPS);
+  }
+  assertClose(sumGap / n, sumBias / n, 0.25, 'mean realised − implied, vol points');
+});
+
+test('hedgeResult.impliedVolEnd is the implied vol after any shift', () => {
+  let shifted = 0;
+  for (const round of rounds) {
+    const result = hedgeResult(round, strategies.none());
+    assert.equal(result.impliedVolEnd, round.impliedVol[STEPS]);
+    if (round.shiftStep === null) assert.equal(result.impliedVolEnd, result.impliedVol);
+    else {
+      shifted += 1;
+      const points = Math.round((result.impliedVolEnd - result.impliedVol) * 100);
+      assert.ok([1, 2].includes(Math.abs(points)), `shift ${points}`);
+    }
+  }
+  assert.ok(shifted > 30);
 });

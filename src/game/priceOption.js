@@ -68,7 +68,7 @@ function makeQuote(rng, seed, base) {
     if (modelValue < MIN_MODEL_VALUE) return null;
     const gap = sigmaGap(steps, weeks);
     const uncertainty = bsGreeks(option, market).vega * gap;
-    return { option, market, modelValue, uncertainty, sigmaGap: gap, seed: quoteSeed };
+    return { option, market, modelValue, uncertainty, sigmaGap: gap, uncertaintyVolPoints: gap, seed: quoteSeed };
   });
 }
 
@@ -78,7 +78,8 @@ function makeQuote(rng, seed, base) {
  * @returns {object[]} PRICE_OPTION.quotes quotes: { option: { type, strike (index points, rounded to 5; puts at
  *   90–100% of spot, calls at 100–110%, in 5% steps: out-of-the-money or at-the-money only), years (2–8 weeks) }, market: { spot (~5,000), rate, divYield, vol (model vol, from
  *   skewVol) }, modelValue (index points, bsPrice at the model vol, >= 5), uncertainty (index points: vega per vol
- *   point × sigmaGap, shown as ±1 s.d.), sigmaGap (vol points, 1.0–2.5), seed (integer: drives the hidden true vol
+ *   point × sigmaGap, shown as ±1 s.d.), sigmaGap (vol points, 1.0–2.5), uncertaintyVolPoints (= sigmaGap: the same
+ *   ±1 s.d. in vol points, for display), seed (integer: drives the hidden true vol
  *   and the customer in resolveQuote) }
  * @throws {TypeError} if seed is not an integer
  * @throws {Error} if no quote worth >= 5 points is drawn within 10,000 attempts (names the seed; not reachable)
@@ -110,11 +111,11 @@ function quoteDraws(quote) {
  * @param {number} bid  index points, > 0, on the 0.05 tick
  * @param {number} ask  index points, > bid, on the 0.05 tick
  * @returns {{ customer: 'informed'|'uninformed'|null, side: 'buys'|'sells'|null, price: number|null,
- *   trueValue: number, edge: number, pnl: number, halfSpread: number, spreadToUncertainty: number }}
+ *   trueValue: number, trueVol: number, edge: number, pnl: number, halfSpread: number, spreadToUncertainty: number }}
  *   side is the customer's: 'buys' at your ask (you sell), 'sells' at your bid (you buy). customer, side and price are
- *   null when nobody trades. trueValue = bsPrice at the hidden true vol (index points). edge = points per option in
- *   your favour vs trueValue (ask − trueValue or trueValue − bid; 0 with no trade). pnl = edge × contracts ×
- *   multiplier, in dollars. halfSpread = (ask − bid) / 2 in points; spreadToUncertainty = halfSpread / uncertainty.
+ *   null when nobody trades. trueVol = the hidden true vol (decimal), revealed after the quote; trueValue = bsPrice
+ *   at trueVol (index points). edge = points per option in your favour vs trueValue (ask − trueValue or
+ *   trueValue − bid; 0 with no trade). pnl = edge × contracts × multiplier, in dollars. halfSpread = (ask − bid) / 2 in points; spreadToUncertainty = halfSpread / uncertainty.
  * @throws {RangeError} unless 0 < bid < ask and both are on the tick
  * @throws {Error} if the truncated normal finds no draw within ±2.5 s.d. in 10,000 attempts (names the quote seed;
  *   not reachable: each draw succeeds with probability 0.988)
@@ -145,6 +146,7 @@ export function resolveQuote(quote, bid, ask) {
     side,
     price,
     trueValue,
+    trueVol,
     edge,
     pnl: edge * PRICE_OPTION.contracts * INDEX.multiplier,
     halfSpread,

@@ -16,7 +16,7 @@ import {
 } from './shared.js';
 import {
   formatIndexLevel, formatOptionPrice, formatYield, formatDays, formatPercent, formatSigned, formatSignedDollars,
-  formatDollars, plural,
+  formatDollars, formatVolPoints, plural,
 } from '../ui/format.js';
 
 const LEVEL = 6;
@@ -44,8 +44,8 @@ function lessonScreen(nav) {
         + 'from you at your ask.',
       'Most customers are uninformed: they trade more often when your spread is tight. Some are informed: they '
         + 'know the true value and trade only when your quote is wrong. That is adverse selection.',
-      'Your model value is uncertain (±1 s.d. shown). A half-spread of about ½–¾ of that uncertainty balances '
-        + 'the two.',
+      'Your model value is uncertain (±1 s.d. shown, in points and in vol points). A half-spread of about ½–¾ '
+        + 'of that uncertainty balances the two.',
     ],
     callout: `${PRICE_OPTION.quotes} quotes, ${PRICE_OPTION.contracts} contracts each `
       + `(${formatDollars(INDEX.multiplier)} per point). Pass: P&L above $0 and at least `
@@ -67,7 +67,10 @@ function quoteFacts(quote) {
     }),
     statItem({ label: 'Model vol', value: formatYield(market.vol) }),
     statItem({ label: 'Model value', value: `${formatOptionPrice(quote.modelValue)} pts` }),
-    statItem({ label: 'Uncertainty', value: `±${formatOptionPrice(quote.uncertainty)} pts (1 s.d.)` }),
+    statItem({
+      label: 'Uncertainty (1 s.d.)',
+      value: `±${formatOptionPrice(quote.uncertainty)} pts · ±${formatVolPoints(quote.uncertaintyVolPoints)}`,
+    }),
   ]);
 }
 
@@ -154,6 +157,8 @@ function roundScreen(nav) {
         }),
         statItem({ label: 'Model value → true value', value: `${formatOptionPrice(quote.modelValue)} → `
           + `${formatOptionPrice(result.trueValue)}` }),
+        statItem({ label: 'Model vol → true vol', value: `${formatYield(quote.market.vol)} → `
+          + `${formatYield(result.trueVol)}` }),
         traded(result) ? statItem({ label: 'Edge per option', value: `${formatSigned(result.edge, 2)} pts`,
           tone: toneOf(result.edge) }) : null,
         statItem({

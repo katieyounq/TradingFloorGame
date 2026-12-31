@@ -19,6 +19,14 @@ export const DESKS = [
   },
 ];
 
+/** The final exam: one simulated trading day after both desks (unlock rule: isDeskUnlocked(progress, 'exam')). */
+export const EXAM = {
+  meta: 'Final exam',
+  name: 'Final exam: The Trading Day',
+  description: 'One day on a real desk: Treasuries, a corporate bond and an option book, eight headlines, your limits.',
+  lockedNote: 'Unlocks after you pass Hedge or Die',
+};
+
 export const LEVELS = [
   { number: 1, desk: 'bonds', name: 'Price Check', concept: 'Price vs yield' },
   { number: 2, desk: 'bonds', name: 'Yield Hunter', concept: 'Yield to maturity and credit spread' },

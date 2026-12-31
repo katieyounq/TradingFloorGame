@@ -5,7 +5,7 @@
 import { loadProgress, isDeskUnlocked } from '../contracts.js';
 import { el, button, backButton, heading } from './dom.js';
 import { getStorage } from './storage.js';
-import { DESKS, levelsForDesk } from '../levels/catalog.js';
+import { DESKS, EXAM, levelsForDesk } from '../levels/catalog.js';
 import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
 import { YIELD_HUNTER_LEVEL } from '../levels/yieldHunter.js';
 import { RATE_SHOCK_LEVEL } from '../levels/rateShock.js';
@@ -14,6 +14,7 @@ import { PAYOFF_PUZZLE_LEVEL } from '../levels/payoffPuzzle.js';
 import { PRICE_OPTION_LEVEL } from '../levels/priceOption.js';
 import { GREEK_GYM_LEVEL } from '../levels/greekGym.js';
 import { HEDGE_OR_DIE_LEVEL } from '../levels/hedgeOrDie.js';
+import { FINAL_EXAM_SCREENS, examStatusText } from '../levels/finalExam.js';
 
 /** Every catalog level's screens, by level number. */
 const PLAYABLE_LEVELS = [
@@ -72,7 +73,21 @@ function deskSelectScreen(nav) {
       heading(2, 'Desk select'),
     ]),
     el('ul', { className: 'card-list card-list--two' }, DESKS.map((desk) => el('li', {}, [card(desk)]))),
+    examCard(nav, progress),
   ]);
+}
+
+/** The final exam card under the desks: locked until the contract opens it; best score and top 5 when played. */
+function examCard(nav, progress) {
+  const unlocked = isDeskUnlocked(progress, 'exam');
+  return el('div', { className: 'exam-card' }, [choiceCard({
+    meta: EXAM.meta,
+    title: EXAM.name,
+    body: EXAM.description,
+    status: unlocked ? { text: examStatusText(progress), open: true }
+      : { text: `Locked: ${EXAM.lockedNote}`, open: false },
+    onClick: unlocked ? () => nav.go('exam.brief') : null,
+  })]);
 }
 
 function levelStatus(level, progress) {
@@ -116,4 +131,5 @@ export const SCREENS = {
   levels: levelListScreen,
   level: levelScreen,
   ...Object.assign({}, ...PLAYABLE_LEVELS.map((level) => level.screens)),
+  ...FINAL_EXAM_SCREENS,
 };

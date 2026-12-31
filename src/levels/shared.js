@@ -9,9 +9,14 @@ import { loadProgress, saveProgress, recordResult } from '../contracts.js';
 import { el, button } from '../ui/dom.js';
 import { getStorage } from '../ui/storage.js';
 
-/** A fresh seed for a new round. */
+/**
+ * A fresh seed for a new round: a random positive 31-bit integer from the browser's CSPRNG, so a round can't be
+ * rebuilt from the clock.
+ */
 export function newSeed() {
-  return Math.floor(Date.now() % 2147483647);
+  const draw = new Uint32Array(1);
+  crypto.getRandomValues(draw);
+  return (draw[0] >>> 1) || 1;
 }
 
 /** Opens a desk's level list (back buttons and lesson cards). */

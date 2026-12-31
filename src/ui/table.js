@@ -8,10 +8,14 @@ import { el } from './dom.js';
 /**
  * caption: string; head: string[] (first entry labels the row-header column);
  * rows: Array<Array<{ text, className? }>> (first cell of each row is its header);
- * label: accessible name of the scroll region; captionHidden: keep the caption for screen readers only.
+ * label: accessible name of the scroll region; captionHidden: keep the caption for screen readers only;
+ * wrap: let long text cells wrap (sentences, ranges) instead of widening the table.
  */
-export function dataTable({ caption, head, rows, label, stack = false, compact = false, captionHidden = false }) {
-  const classes = ['data-table', stack ? 'data-table--stack' : '', compact ? 'data-table--compact' : ''];
+export function dataTable({
+  caption, head, rows, label, stack = false, compact = false, captionHidden = false, wrap = false,
+}) {
+  const classes = ['data-table', stack ? 'data-table--stack' : '', compact ? 'data-table--compact' : '',
+    wrap ? 'data-table--wrap' : ''];
   const role = (name) => (stack ? { role: name } : {});
   const table = el('table', { className: classes.filter(Boolean).join(' '), attrs: role('table') }, [
     el('caption', { className: captionHidden ? 'visually-hidden' : '', text: caption }),

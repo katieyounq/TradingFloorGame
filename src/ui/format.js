@@ -168,3 +168,48 @@ export function formatUnits(units) {
 export function formatDaysLeft(days) {
   return `${days.toFixed(2)} days`;
 }
+
+/** Vol points, 1 dp, unsigned (a vol point is 1% of volatility): 1.74 -> "1.7 vol pts". */
+export function formatVolPoints(points) {
+  return `${Math.abs(points).toFixed(1)} vol pts`;
+}
+
+/** A ± move in index points, 1 dp: 42.36 -> "±42.4 index points". */
+export function formatMoveBand(points) {
+  return `±${Math.abs(points).toFixed(1)} index points`;
+}
+
+/** Signed dollars per basis point (DV01, CS01): -11520 -> "−$11,520/bp". */
+export function formatPerBp(dollars) {
+  return `${formatSignedDollars(dollars)}/bp`;
+}
+
+/** Signed dollars per vol point (vega): -12000 -> "−$12,000/vol pt". */
+export function formatPerVolPoint(dollars) {
+  return `${formatSignedDollars(dollars)}/vol pt`;
+}
+
+/** Signed index units, 1 dp (a book's delta can be fractional): -2.34 -> "−2.3 units", 0 -> "0.0 units". */
+export function formatIndexUnits(units) {
+  return `${formatSigned(units, 1)} units`;
+}
+
+/** Yield given in basis points, as a percent with 2 dp (display conversion only): 472 -> "4.72%". */
+export function formatYieldBp(bp) {
+  return `${(bp / 100).toFixed(2)}%`;
+}
+
+/** Face in $ millions (the exam's sizes): 12 -> "$12mm", 2.5 -> "$2.5mm". */
+export function formatMm(mm) {
+  return `$${Number.isInteger(mm) ? mm : mm.toFixed(1)}mm`;
+}
+
+/** Signed dollars per calendar day (theta): 3812 -> "+$3,812/day". */
+export function formatPerDay(dollars) {
+  return `${formatSignedDollars(dollars)}/day`;
+}
+
+/** Whole score with thousands separators: 8123 -> "8,123". */
+export function formatScore(score) {
+  return wholeDollars.format(score);
+}

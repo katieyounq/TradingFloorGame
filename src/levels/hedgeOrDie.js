@@ -15,7 +15,7 @@ import { dataTable } from '../ui/table.js';
 import { newSeed, goToDesk, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
 import {
   formatIndexLevel, formatIndexQuote, formatOptionPrice, formatYield, formatSigned, formatSignedDollars, formatDollars,
-  formatUnits, formatDaysLeft, plural,
+  formatUnits, formatDaysLeft, formatMoveBand, plural,
 } from '../ui/format.js';
 
 const LEVEL = 8;
@@ -32,6 +32,8 @@ const PARTS = [
 ];
 
 const optionName = (option) => `${formatIndexLevel(option.strike)} ${option.type}`;
+/** hedgeStep().breakEvenMove is null at expiry (no gamma or theta left to compare). */
+const breakEvenText = (move) => (move === null ? 'none (at expiry)' : formatMoveBand(move));
 
 function lessonScreen(nav) {
   return lessonCard({
@@ -42,6 +44,8 @@ function lessonScreen(nav) {
         + `the suggested hedge (${HEDGE_OR_DIE.contracts} × option delta) makes your total delta zero.`,
       'Gamma: as the index moves, the option\'s delta changes and your hedge goes stale; a short option loses on '
         + 'big moves. Theta: time decay pays you every day.',
+      'Break-even move: if the index moves more than this in a day, gamma losses beat your time decay; less, and '
+        + 'theta wins. For an option near the strike it\'s about one day\'s typical move.',
       'Every unit you trade pays the bid/ask spread. Hedge too often and costs eat you; too rarely and one move can '
         + 'breach your risk limit.',
       'The benchmark hedges once at the start of each day. Whether a hedged short option makes money mostly comes '
@@ -107,6 +111,7 @@ function roundScreen(nav) {
       statItem({ label: 'Option value · implied vol',
         value: `${formatOptionPrice(info.optionValue)} pts · ${formatYield(round.impliedVol[step])}` }),
       statItem({ label: 'Option delta (per option)', value: formatSigned(info.optionDelta, 3) }),
+      statItem({ label: 'Break-even move today', value: breakEvenText(info.breakEvenMove) }),
       statItem({ label: 'P&L so far', value: formatSignedDollars(outcome.pnl), tone: toneOf(outcome.pnl) }),
       statItem({ label: 'Trading costs so far', value: `${formatDollars(Math.abs(outcome.attribution.costs))} of `
         + `${formatDollars(round.costBudget)} budget`,
@@ -122,7 +127,8 @@ function roundScreen(nav) {
     const lastOfDay = part === HEDGE_OR_DIE.stepsPerDay;
     advance.textContent = step === STEPS - 1 ? 'Finish the round' : lastOfDay ? `Go to day ${day + 1}` : 'Next step';
     live.textContent = `${title.textContent}. ${INDEX.name} ${formatIndexQuote(round.path[step])}. P&L `
-      + `${formatSignedDollars(outcome.pnl)}. ${suggestion.textContent}`;
+      + `${formatSignedDollars(outcome.pnl)}. Break-even move today ${breakEvenText(info.breakEvenMove)}. `
+      + `${suggestion.textContent}`;
     title.focus();
   }
 
@@ -187,6 +193,32 @@ const BREACH_LINES = {
   costs: 'trading costs did most of the damage: each re-hedge pays the bid/ask spread.',
 };
 
+/**
+ * Gamma vs theta, tied to the path's realised vol and implied vol from hedgeResult. The two usually agree; when
+ * they don't, the big moves came near the strike (or away from it), where gamma is biggest (or small).
+ */
+function volLine({ outcome, realisedVol, impliedVol }) {
+  const { gamma, theta } = outcome.attribution;
+  const gammaWon = -gamma > theta;
+  const vols = `realised vol ${formatYield(realisedVol)}`;
+  const implied = `implied ${formatYield(impliedVol)}`;
+  let why;
+  if (gammaWon && realisedVol > impliedVol) {
+    why = `${vols} beat ${implied} (the index moved more than the option priced in), so the short option lost`;
+  } else if (!gammaWon && realisedVol <= impliedVol) {
+    why = `${vols} stayed at or under ${implied} (the index moved less than the option priced in), so time `
+      + 'decay won';
+  } else if (gammaWon) {
+    why = `${vols} was at or under ${implied} over the whole path, but the big moves came near the strike, where your `
+      + 'gamma is biggest, so the short option still lost';
+  } else {
+    why = `${vols} was above ${implied} over the whole path, but the big moves came away from the strike, where `
+      + 'your gamma is small, so time decay still won';
+  }
+  return `Gamma ${formatSignedDollars(gamma)} vs theta ${formatSignedDollars(theta)}: ${why}. That is realised vs `
+    + 'implied vol, not hedging skill.';
+}
+
 function debriefLines(round, hedges, result) {
   const { outcome, benchmark, costBudget } = result;
   const costs = Math.abs(outcome.attribution.costs);
@@ -203,13 +235,7 @@ function debriefLines(round, hedges, result) {
     lines.push(`Within the limit and on budget: costs ${formatDollars(costs)} of ${formatDollars(costBudget)}, `
       + `P&L ${formatSignedDollars(outcome.pnl)} vs the benchmark's ${formatSignedDollars(benchmark.pnl)}.`);
   }
-  const { gamma, theta } = outcome.attribution;
-  lines.push(`Gamma ${formatSignedDollars(gamma)} vs theta ${formatSignedDollars(theta)}: `
-    + `${-gamma > theta ? 'the index moved more than implied vol priced in, where it mattered (near the strike, '
-      + 'where your gamma is biggest), so the short option lost'
-      : 'the index moved less than implied vol priced in, where it mattered (near the strike, where your gamma is '
-        + 'biggest), so time decay won'}. That is realised vs implied vol, `
-    + 'not hedging skill.');
+  lines.push(volLine(result));
   lines.push('Hedge more often when gamma is high (near expiry and with the index near the strike), when delta goes '
     + 'stale fastest, and less when gamma is low: each trade costs.');
   return lines;
@@ -242,6 +268,11 @@ function resultsScreen(nav, { round, hedges }) {
       { label: 'Trading costs (budget)', value: `${formatDollars(costs)} (${formatDollars(costBudget)}) `
         + `${outcome.withinBudget ? '✓' : '✗'}`, tone: toneFor(outcome.withinBudget) },
       { label: 'Benchmark P&L', value: formatSignedDollars(result.benchmark.pnl) },
+      {
+        label: `Realised vol (path) vs implied${round.headline ? ' (start → end)' : ''}`,
+        value: `${formatYield(result.realisedVol)} vs ${formatYield(result.impliedVol)}`
+          + `${round.headline ? ` → ${formatYield(result.impliedVolEnd)}` : ''}`,
+      },
     ],
     debrief: debriefLines(round, hedges, result),
     note: saveNote(saved),

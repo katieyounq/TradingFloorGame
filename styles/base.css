@@ -964,6 +964,12 @@ button.card:hover {
   padding: var(--space-1) var(--space-2);
 }
 
+/* Tables with sentence-length cells (final exam): cells wrap instead of widening the table. */
+.data-table--wrap td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Stacked tables: on narrow screens each row becomes a card; cells show their column name from data-label. */
 @media (max-width: 34rem) {
   .data-table--stack thead {
@@ -996,6 +1002,11 @@ button.card:hover {
     gap: var(--space-3);
     border-top: 0;
     padding-block: var(--space-1);
+  }
+
+  .data-table--wrap.data-table--stack td::before {
+    flex: none;
+    max-width: 45%;
   }
 
   .data-table--stack td::before {
@@ -1398,6 +1409,79 @@ button.card:hover {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+/* Final exam: desk-select card, risk report, event choices and feedback */
+
+.exam-card {
+  margin-top: var(--space-4);
+}
+
+.book {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.book__caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.book__meters {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .book__meters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.choices--exam {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 40rem) {
+  .choices--exam {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.choice--exam {
+  min-height: 3.5rem;
+}
+
+.choice--exam:hover:not(:disabled) {
+  border-color: var(--color-highlight);
+}
+
+.choice--best {
+  border-color: var(--color-gain);
+}
+
+.choice--poor {
+  border-color: var(--color-loss);
+}
+
+.choice--ok {
+  border-color: var(--color-highlight);
+}
+
+.tag--pre {
+  align-self: flex-start;
+  border-color: var(--color-highlight);
+  color: var(--color-highlight);
+}
+
+.tag--post {
+  align-self: flex-start;
+}
+
+.callout--alert {
+  border-color: var(--color-loss);
+  color: var(--color-loss);
 }
 
 /* Motion preferences */

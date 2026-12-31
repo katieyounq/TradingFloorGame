@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadProgress, saveProgress, recordResult, isDeskUnlocked } from '../src/game/progress.js';
+import { loadProgress, saveProgress, recordResult, recordExam, isDeskUnlocked } from '../src/game/progress.js';
 
 const KEY = 'tradingFloor.progress';
-const DEFAULT = { unlocked: [1], best: {} };
+const DEFAULT = { unlocked: [1], best: {}, examScores: [] };
 
 function fakeStorage(initial = {}) {
   const data = { ...initial };
@@ -27,7 +27,7 @@ test('empty, null or throwing storage loads the default', () => {
 
 test('save then load round-trips', () => {
   const storage = fakeStorage();
-  const progress = { unlocked: [1, 2, 3], best: { 1: 9, 2: 7 } };
+  const progress = { unlocked: [1, 2, 3], best: { 1: 9, 2: 7, 9: 8100 }, examScores: [8100, 6400] };
   assert.equal(saveProgress(storage, progress), true);
   assert.deepEqual(loadProgress(storage), progress);
 });
@@ -50,7 +50,8 @@ test('wrong types are dropped and valid parts kept', () => {
   };
   assert.deepEqual(loadProgress(fakeStorage({ [KEY]: JSON.stringify(stored) })), {
     unlocked: [1, 2, 4],
-    best: { 1: 8, 3: 25, 7: 0, 8: 9999 },
+    best: { 1: 8, 3: 25, 7: 0, 8: 9999, 9: 5 },   // 9 = the final exam
+    examScores: [],
   });
   assert.deepEqual(loadProgress(fakeStorage({ [KEY]: '{"unlocked":"all","best":[10]}' })), DEFAULT);
 });
@@ -62,7 +63,7 @@ test('level 1 is always unlocked', () => {
 test('prototype-pollution keys are ignored', () => {
   const raw = '{"unlocked":[1],"best":{"__proto__":{"polluted":true},"constructor":5,"1":9},"__proto__":{"polluted":true}}';
   const progress = loadProgress(fakeStorage({ [KEY]: raw }));
-  assert.deepEqual(progress, { unlocked: [1], best: { 1: 9 } });
+  assert.deepEqual(progress, { unlocked: [1], best: { 1: 9 }, examScores: [] });
   assert.equal(Object.getPrototypeOf(progress.best), Object.prototype);
   assert.equal({}.polluted, undefined);
 });
@@ -94,4 +95,41 @@ test('isDeskUnlocked: bonds always; options once level 5 is unlocked', () => {
   assert.equal(isDeskUnlocked({ unlocked: [1, 2, 3, 4], best: {} }, 'options'), false);
   const afterLevel4 = recordResult({ unlocked: [1, 2, 3, 4], best: {} }, 4, { correct: 4, passed: true });
   assert.equal(isDeskUnlocked(afterLevel4, 'options'), true);
+});
+
+test('loadProgress validates examScores: integers 0–9999 only, top 5, highest first; best[10] dropped', () => {
+  const stored = {
+    unlocked: [1], best: { 9: 7200, 10: 5 },
+    examScores: [5000, '6000', 7200, 10000, -1, 4.5, null, { name: 'x' }, 3000, 9999, 0, 8000],
+  };
+  assert.deepEqual(loadProgress(fakeStorage({ [KEY]: JSON.stringify(stored) })),
+    { unlocked: [1], best: { 9: 7200 }, examScores: [9999, 8000, 7200, 5000, 3000] });
+  for (const examScores of ['8000', { 0: 8000 }, 8000, null]) {
+    assert.deepEqual(loadProgress(fakeStorage({ [KEY]: JSON.stringify({ unlocked: [1], best: {}, examScores }) })), DEFAULT);
+  }
+});
+
+test('recordExam: best[9] = max, examScores = top 5 highest first; does not mutate; rejects bad scores', () => {
+  const start = { unlocked: [1, 2], best: { 1: 9 }, examScores: [] };
+  const snapshot = structuredClone(start);
+  let progress = start;
+  for (const score of [6000, 8200, 4000, 7000, 9100, 5000, 3000]) progress = recordExam(progress, score);
+  assert.deepEqual(progress, { unlocked: [1, 2], best: { 1: 9, 9: 9100 }, examScores: [9100, 8200, 7000, 6000, 5000] });
+  assert.deepEqual(recordExam(progress, 8200).examScores, [9100, 8200, 8200, 7000, 6000], 'equal scores both kept');
+  assert.equal(recordExam(progress, 100).best[9], 9100);
+  assert.deepEqual(recordExam({ unlocked: [1], best: {} }, 4000), { unlocked: [1], best: { 9: 4000 }, examScores: [4000] });
+  assert.deepEqual(start, snapshot);
+  for (const bad of [-1, 10000, 50.5, '7000', NaN]) assert.throws(() => recordExam(start, bad), RangeError);
+  // recordResult keeps the exam scores.
+  assert.deepEqual(recordResult(progress, 1, { correct: 5, passed: false }).examScores, progress.examScores);
+  const storage = fakeStorage();
+  saveProgress(storage, progress);
+  assert.deepEqual(loadProgress(storage), progress);
+});
+
+test("isDeskUnlocked(progress, 'exam'): once level 8 is passed (best[8] >= 1)", () => {
+  assert.equal(isDeskUnlocked(DEFAULT, 'exam'), false);
+  assert.equal(isDeskUnlocked({ unlocked: [1, 2, 3, 4, 5, 6, 7, 8], best: { 8: 0 } }, 'exam'), false);
+  assert.equal(isDeskUnlocked({ unlocked: [1, 2, 3, 4, 5, 6, 7, 8], best: { 8: 1 } }, 'exam'), true);
+  assert.equal(isDeskUnlocked({ unlocked: [1], best: { 7: 9 } }, 'exam'), false);
 });

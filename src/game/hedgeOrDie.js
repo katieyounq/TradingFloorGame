@@ -56,22 +56,39 @@ function optionAt(round, step) {
  * What the hedging screen shows at a step.
  * @param {object} round  from createHedgeRound
  * @param {number} step  0..days × stepsPerDay
- * @returns {{ daysLeft: number, optionValue: number, optionDelta: number, suggestedHedge: number }}
+ * @returns {{ daysLeft: number, optionValue: number, optionDelta: number, suggestedHedge: number,
+ *   breakEvenMove: number|null }}
  *   daysLeft: calendar days to expiry; optionValue: index points per option at implied vol; optionDelta: per option;
  *   suggestedHedge: whole index units that make the total delta zero (contracts × optionDelta, since the player is
- *   short the options)
+ *   short the options); breakEvenMove: index points per day at which the short options' gamma loss ½·Γ·move²
+ *   equals their theta income, √(2·|theta| / |gamma|) with theta per calendar day and gamma per point (the ratio is
+ *   the same per option or for the whole position); null at expiry or when gamma is 0
  * @throws {RangeError} on a step outside 0..days × stepsPerDay
  */
 export function hedgeStep(round, step) {
   if (!Number.isInteger(step) || step < 0 || step > STEPS) throw new RangeError(`hedgeStep: step must be 0..${STEPS}`);
   const { daysLeft, option, market } = optionAt(round, step);
-  const optionDelta = bsGreeks(option, market).delta;
+  const { delta: optionDelta, gamma, theta } = bsGreeks(option, market);
   return {
     daysLeft,
     optionValue: bsPrice(option, market),
     optionDelta,
     suggestedHedge: Math.round(HEDGE_OR_DIE.contracts * optionDelta),
+    breakEvenMove: daysLeft > 0 && gamma !== 0 ? Math.sqrt((2 * Math.abs(theta)) / Math.abs(gamma)) : null,
   };
+}
+
+/**
+ * Realised vol of a round's index path: √(Σ r² / T) over the log returns r = ln(S(t+1) / S(t)), T = days / 365
+ * years (each step is 1/stepsPerDay calendar day, the step length gbmPath used). Zero-mean estimator: the GBM drift
+ * term −½σ²·dt is negligible over a step.
+ * @param {number[]} path  index levels (> 0), days × stepsPerDay + 1 values
+ * @returns {number} decimal per year
+ */
+function pathRealisedVol(path) {
+  let sumSquares = 0;
+  for (let step = 1; step < path.length; step += 1) sumSquares += Math.log(path[step] / path[step - 1]) ** 2;
+  return Math.sqrt(sumSquares / (HEDGE_OR_DIE.days / DAYS_PER_YEAR));
 }
 
 /**
@@ -205,13 +222,25 @@ export function createHedgeRound(seed) {
  * Scores a strategy against the benchmark on the same path.
  * @param {object} round  from createHedgeRound
  * @param {number[]} hedges  days × stepsPerDay hedges (see hedgeOutcome)
- * @returns {{ outcome, benchmark, costBudget: number, passed: boolean, score: number }}  outcome and benchmark from hedgeOutcome
+ * @returns {{ outcome, benchmark, costBudget: number, passed: boolean, score: number, realisedVol: number,
+ *   impliedVol: number, impliedVolEnd: number }}  outcome and benchmark from hedgeOutcome
  *   over the full round; costBudget = round.costBudget ($); passed = !outcome.breached && outcome.withinBudget; score = passed ? 1 : 0 (what Level 8 stores as its best score).
- *   The benchmark's P&L is for information only.
+ *   The benchmark's P&L is for information only. realisedVol: decimal per year, annualised from the path's log
+ *   returns (√(Σ r² / T), T = days / 365); impliedVol: decimal, the round's starting implied vol (market.vol);
+ *   impliedVolEnd: decimal, the implied vol at the last step, after any shift (= impliedVol without one).
  */
 export function hedgeResult(round, hedges) {
   const outcome = hedgeOutcome(round, hedges);
   const benchmark = hedgeOutcome(round, benchmarkHedges(round));
   const passed = !outcome.breached && outcome.withinBudget;
-  return { outcome, benchmark, costBudget: round.costBudget, passed, score: passed ? 1 : 0 };
+  return {
+    outcome,
+    benchmark,
+    costBudget: round.costBudget,
+    passed,
+    score: passed ? 1 : 0,
+    realisedVol: pathRealisedVol(round.path),
+    impliedVol: round.market.vol,
+    impliedVolEnd: round.impliedVol[STEPS],
+  };
 }
