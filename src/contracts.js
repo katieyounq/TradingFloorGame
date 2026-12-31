@@ -342,20 +342,28 @@
  *     the Day) so the UI cannot read future moves.
  *   startExam(day) -> State
  *   currentEvent(state) -> EventView | null (null after the close) =
- *     { index, time, kind, phase: 'pre' | 'post', headline, outcomes: [{ name, prob, rangeText, pnlAtExtreme }] | null,
+ *     { index, time, kind, phase: 'pre' | 'post', headline, outcomes: [{ id, name, prob, rangeText, pnlAtExtreme }] |
+ *       null,
  *       choices: [{ id, label }] }
  *     Scheduled events are shown 'pre' (move not yet applied; outcomes listed with the book's P&L at u = 1);
  *     unscheduled events are shown 'post' (move already applied; outcomes null).
- *   decide(state, choiceId) -> { state, feedback, move }
+ *   decide(state, choiceId) -> { state, feedback, move, markAfterMove }
+ *     markAfterMove = markBook right after this event's move (and the trade), BEFORE the next event's move is applied,
+ *     so the UI can show the P&L the number caused without revealing the next headline.
  *     Applies the trade at decision time (grading via spec section 8), then for scheduled events applies the move;
- *     move = { yieldsBp, spreadBp, cdxBp, indexPct, volPts, outcome? } of the move applied in this call (scheduled)
+ *     move = { yieldsBp, spreadBp, cdxBp, indexPct, volPts, outcome?, outcomeLabel? } of the move applied in this call
+ *     (scheduled)
  *     or of the move that preceded the decision (unscheduled). Applies the stop-loss when breached.
  *     feedback = { quality: 'best' | 'ok' | 'poor', reason, cost, stressBefore, stressAfter, headroom, breachesAfter }
+ *     reason must explain the grade in plain words, naming the dominant term (a breach, the cost or forgone client
+ *     edge, or the stress change) and, for non-best choices, what the best choice did better.
  *   markBook(state) -> { pnl, dv01, cs01, delta, gamma, vega, theta, singleName, stressLoss, headroom,
- *     breaches: { dv01, cs01, delta, vega, singleName }, stoppedOut }
- *   buildQuiz(state) -> [{ question, choices: [4 strings], answer: index }]   // after the close only
+ *     breaches: { dv01, cs01, delta, vega, singleName }, limitsInForce: { dv01, cs01, delta, vega, singleName,
+ *     stopLoss }, stoppedOut }   // singleName drops to $2mm once Northwind is BB+
+ *   buildQuiz(state) -> [{ question, choices: [4 strings], answer: index, explanation }]   // after the close only
  *   examResult(state, quizAnswers: index[]) -> { pnl, decisionPoints, breachedDecisions, stoppedOut, components:
- *     { D, R, P, Q }, score (0–9999), grade }
+ *     { D, R, P, Q }, score (0–9999), grade, pnlByDesk: { rates, credit, options }, peakLimitUse: { dv01, cs01,
+ *     delta, vega } }   // pnlByDesk sums to pnl; peakLimitUse = max |exposure| / limit over the day's marks
  *   All functions are pure (return new state objects); deterministic per seed and player choices.
  *
  * src/game/progress.js (addition)
