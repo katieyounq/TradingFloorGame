@@ -229,7 +229,8 @@
  *     breakevens: number[] (index levels where the answer's profit is 0, ascending) and netPremium (points; + paid,
  *     − received); payoff-mode questions have breakevens [] and netPremium null. The chart marks all strikes used by
  *     the four choices (so markers don't reveal the answer).
- *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points), computed with payoffAt or
+ *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points; the range always includes every
+ *     breakeven), computed with payoffAt or
  *     profitAt for the answer's legs (profit-mode premiums from bsPrice, so they are realistic). Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
  *     spread, long/short straddle, long strangle. Both modes appear in every round; distractors are plausible
  *     (opposite side, call↔put, wrong strikes).
@@ -240,7 +241,7 @@
  *   createQuoteRound(seed) -> Quote[] = { option, market, modelValue, uncertainty, sigmaGap (vol points), seed }
  *     (quote.seed fixes the hidden true vol and the customer, so the outcome doesn't depend on the order of quotes;
  *     quotes worth under 5 points are redrawn)
- *     Options: 2–8 weeks, strikes 90–110% of spot in 5% steps, spot ~5,000, ATM vol 12–35% with skewVol (skew 0.3–0.8).
+ *     Options: 2–8 weeks, out-of-the-money or at-the-money only (puts at 90–100% of spot, calls at 100–110%, 5% steps), spot ~5,000, ATM vol 12–35% with skewVol (skew 0.3–0.8).
  *     market.vol = model vol; true vol (hidden) = model vol + g, g ~ Normal(0, σgap) truncated at ±2.5σgap, σgap 1.0–2.5
  *     vol points (higher the further the strike is from the money, either side, and the shorter the expiry). uncertainty = vega (points per vol point) × σgap,
  *     shown as "±1 s.d.".
@@ -264,7 +265,7 @@
  *                  a 21-day ATM option (gamma), a 180-day ATM option (vega)
  *     startPosition: { [id]: qty }, targets: { delta: 0, gamma, vega }, bands: { delta: 6, gamma: 0.03, vega: 3000 } }
  *     Spot ~5,000, vol 15–25%, r 4%, q 1.5%; each step = 1 calendar day; realised vol = implied. gamma target one
- *     of −0.06 / 0 / +0.06, vega target one of −8,000 / 0 / +8,000 ($ per vol point). Start position out of all
+ *     of −0.04 / 0 / +0.04 (a player setting the exact targets daily passes >= 90%; set-once <= 40%), vega target one of −8,000 / 0 / +8,000 ($ per vol point). Start position out of all
  *     three bands (15–25 index units, 0.07–0.10 gamma and $7,000–10,000 vega away from target). Both options are
  *     calls, strikes rounded to 50, no drift. Whole-unit quantities (RangeError otherwise).
  *   positionGreeks(round, position, step) -> { delta (index units), gamma (index units per point),
@@ -280,7 +281,8 @@
  *   HEDGE_OR_DIE: { days: 5, stepsPerDay: 6, contracts: 10, multiplier: 100, costBudgetMultiple: 1.5 }
  *   createHedgeRound(seed) -> Round = { option (ATM-ish, 7–14 calendar days to expiry), market (implied vol 15–25%),
  *     path: number[] (length days·stepsPerDay + 1), impliedVol: number[] (per step; constant except an optional
- *     single ±1–2 vol point shift mid-round in 25% of rounds, announced by a headline), headline: string | null,
+ *     single ±1–2 vol point shift mid-round in 25% of rounds, announced by a direction-neutral headline, e.g.
+ *     "Implied vol rises 2 points" — no claim about why the market moved), headline: string | null,
  *     shiftStep: number | null, costPerUnit: 0.5 (index points per unit traded), riskLimit: 11000 (the
  *     only limit meeting all targets over 5,000 rounds; $12,000 missed three narrowly),
  *     costBudget ($ = costBudgetMultiple × the benchmark's costs on this path; known from the start) }
