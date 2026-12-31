@@ -51,6 +51,7 @@
  *
  * src/game/progress.js
  *   loadProgress(storage: Storage-like | null) -> { unlocked: number[], best: { [level: number]: number } }
+ *     best scores are integers 0–9999 (each level defines its own score; Level 1 = number correct).
  *     Reads key 'tradingFloor.progress'. Treats stored data as untrusted: invalid, missing or unreadable storage ->
  *     default { unlocked: [1], best: {} }. Never throws.
  *   saveProgress(storage: Storage-like | null, progress) -> boolean   (false if storage is unavailable; never throws)

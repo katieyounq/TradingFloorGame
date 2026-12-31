@@ -1,8 +1,15 @@
 /**
- * Menu screens. Each screen is a function (nav, params) -> HTMLElement; `nav.go(name, params)` changes screen.
+ * Menu screens and the screen registry. Each screen is a function (nav, params) -> HTMLElement;
+ * `nav.go(name, params)` changes screen. Unlock state and best scores come from loadProgress / isDeskUnlocked.
  */
+import { loadProgress, isDeskUnlocked } from '../contracts.js';
 import { el, button, backButton, heading } from './dom.js';
+import { getStorage } from './storage.js';
 import { DESKS, LEVELS, levelsForDesk } from '../levels/catalog.js';
+import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
+
+/** Levels with screens in this build, by level number. Others open the "Coming soon" placeholder. */
+const PLAYABLE = { [PRICE_CHECK_LEVEL.number]: PRICE_CHECK_LEVEL };
 
 /**
  * A desk or level choice. Returns a <button> when onClick is given, otherwise a non-interactive locked card.
@@ -36,13 +43,17 @@ function startScreen(nav) {
 }
 
 function deskSelectScreen(nav) {
-  const card = (desk) => choiceCard({
-    meta: desk.levelRange,
-    title: desk.name,
-    body: desk.description,
-    status: desk.unlocked ? null : { text: `Locked: ${desk.lockedNote}`, open: false },
-    onClick: desk.unlocked ? () => nav.go('levels', { deskId: desk.id }) : null,
-  });
+  const progress = loadProgress(getStorage());
+  const card = (desk) => {
+    const unlocked = isDeskUnlocked(progress, desk.id);
+    return choiceCard({
+      meta: desk.levelRange,
+      title: desk.name,
+      body: desk.description,
+      status: unlocked ? null : { text: `Locked: ${desk.lockedNote}`, open: false },
+      onClick: unlocked ? () => nav.go('levels', { deskId: desk.id }) : null,
+    });
+  };
   return el('section', { className: 'screen' }, [
     backButton(() => nav.go('start')),
     el('header', { className: 'screen__header' }, [
@@ -53,15 +64,27 @@ function deskSelectScreen(nav) {
   ]);
 }
 
+function levelStatus(level, progress) {
+  if (!progress.unlocked.includes(level.number)) return { text: 'Locked', open: false };
+  const best = progress.best[level.number];
+  const playable = PLAYABLE[level.number];
+  if (best !== undefined && playable) return { text: playable.bestLabel(best), open: true };
+  return { text: 'Open', open: true };
+}
+
 function levelListScreen(nav, { deskId }) {
   const desk = DESKS.find((d) => d.id === deskId);
-  const card = (level) => choiceCard({
-    meta: `Level ${level.number}`,
-    title: level.name,
-    body: level.concept,
-    status: level.unlocked ? { text: 'Open', open: true } : { text: 'Locked', open: false },
-    onClick: level.unlocked ? () => nav.go('level', { levelNumber: level.number }) : null,
-  });
+  const progress = loadProgress(getStorage());
+  const card = (level) => {
+    const unlocked = progress.unlocked.includes(level.number);
+    return choiceCard({
+      meta: `Level ${level.number}`,
+      title: level.name,
+      body: level.concept,
+      status: levelStatus(level, progress),
+      onClick: unlocked ? () => nav.go('level', { levelNumber: level.number }) : null,
+    });
+  };
   return el('section', { className: 'screen' }, [
     backButton(() => nav.go('desks')),
     el('header', { className: 'screen__header' }, [
@@ -72,7 +95,10 @@ function levelListScreen(nav, { deskId }) {
   ]);
 }
 
-function levelPlaceholderScreen(nav, { levelNumber }) {
+/** Opens a level: its first screen if it is playable in this build, otherwise a "Coming soon" placeholder. */
+function levelScreen(nav, { levelNumber }) {
+  const playable = PLAYABLE[levelNumber];
+  if (playable) return playable.start(nav);
   const level = LEVELS.find((l) => l.number === levelNumber);
   return el('section', { className: 'screen' }, [
     backButton(() => nav.go('levels', { deskId: level.desk })),
@@ -85,5 +111,6 @@ export const SCREENS = {
   start: startScreen,
   desks: deskSelectScreen,
   levels: levelListScreen,
-  level: levelPlaceholderScreen,
+  level: levelScreen,
+  ...PRICE_CHECK_LEVEL.screens,
 };
