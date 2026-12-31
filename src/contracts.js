@@ -58,8 +58,9 @@
  *   recordResult(progress, level: number, { correct: number, passed: boolean }) -> new progress object
  *     best[level] = max(previous best, correct); if passed and level < 8, level + 1 is added to unlocked.
  *     Does not mutate its input.
- *   isDeskUnlocked(progress, deskId: 'bonds' | 'options') -> boolean
- *     'bonds' is always unlocked; 'options' unlocks once level 5 is in progress.unlocked (i.e. level 4 passed).
+ *   isDeskUnlocked(progress, deskId: 'bonds' | 'options' | 'exam') -> boolean
+ *     'bonds' is always unlocked; 'options' unlocks once level 5 is in progress.unlocked (i.e. level 4 passed);
+ *     'exam' unlocks once best[8] >= 1 (Hedge or Die passed).
  *
  * ---------------------------------------------------------------------------------------------------------------
  * Bond desk (Levels 2–4)
