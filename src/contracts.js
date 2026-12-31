@@ -297,7 +297,7 @@
  *   hedgeOutcome(round, hedges: number[], uptoStep = last) -> { pnl, attribution: { delta, gamma, theta, vega,
  *     costs, residual }, worstPnl, breached, withinBudget, optionValue (points per option at uptoStep),
  *     pnlSeries: number[] (P&L after each step 0..uptoStep) }
- *     hedges may be a partial list (length uptoStep + 1) while the round is being played. withinBudget =
+ *     hedges may be a partial list (at least uptoStep entries; a missing decision at uptoStep is treated as no trade) while the round is being played. withinBudget =
  *     |costs| <= round.costBudget.
  *     hedges[i] = index units held after the decision at step i. Attribution per step from Greeks at the start of
  *     the step; residual closes the identity exactly (sum = pnl). breached = worstPnl < −riskLimit.
