@@ -14,7 +14,7 @@ defines the numbers. Calibration used a 3,000-seed simulation that reuses the en
 ## 2. Opening book
 - 10y Treasury: long, face drawn from $6 / 8 / 10 / 12 / 14mm (DV01 ≈ $820 per bp per $1mm).
 - Northwind 5y corporate: long $5mm (DV01 and CS01 each ≈ $2,140 per bp).
-- Calls: short 15, 20 or 24 contracts (vega ≈ $9k–14.2k per vol point; theta ≈ $3.7k/day for 20).
+- Calls: short 15, 20 or 24 contracts (vega ≈ $9k–14.2k per vol point; theta $2.9–4.8k/day for 20 calls, median $3.8k).
 - Delta hedge: long index units = round(contracts × call delta). Multiplier $100 per index point (options and index units).
 
 ## 3. Limits
@@ -24,7 +24,8 @@ defines the numbers. Calibration used a 3,000-seed simulation that reuses the en
 - Single name: Northwind ≤ $5mm while BBB or BBB−; ≤ $2mm once BB+.
 - Daily loss (stop) $350,000: when P&L < −$350k the book is flattened at bid/ask; remaining events still play but
   their decisions score 0 and the risk component is 0.
-- The $14mm days open over the DV01 limit (~20% of days); the morning report says it came from an overnight client trade.
+- The $14mm days, and some $12mm days at low yields, open over the DV01 limit (~26% of days); the morning report
+  says it came from an overnight client trade.
 
 ## 4. Bid/ask (half-spread paid per trade)
 - Treasuries 1/128 point = $78.13 per $1mm. Client trade at mid ∓ 1/32 in your favour ($312.50 per $1mm edge, no cost).
@@ -69,6 +70,8 @@ Unscheduled events (market moves FIRST, then the player responds):
   −1.5%; vol +1 to +3. Otherwise de-escalation: 10y +5 to +10 (same factors); s −3 to −7; CDX −2 to −4; index +0.5
   to +1.5%; vol −1 to −2.
 - Quiet: yields ±2 bp; index ±0.3%; vol 0 to −0.5; theta accrues.
+- All events: index moves are simple % (spot × (1 + %/100)); moves are rounded to display precision before they are
+  applied; ATM vol is floored at 8%; CDX is marked against the open with cash booked on each trade.
 - Client: no market move; 50% the client sells you $10mm of an off-the-run 5y Treasury, 50% buys $10mm from you.
 - Late-day move: f = ±(0.3 + 0.3u) (positive "reversal", negative "accelerates into the close", 50/50); moves are
   −f × the day's cumulative move so far in index %, 10y (applied parallel), ATM vol and CDX; issuer spread moves with
@@ -86,6 +89,10 @@ Unscheduled events (market moves FIRST, then the player responds):
 - Client: decline; take it and hold; take it and hedge with DV01-matched 10y (round(10 × 5y DV01 ÷ 10y DV01) ≈ $5mm).
 - Late-day move: hold; re-hedge delta; square up for the close (re-hedge delta and bring DV01 to 75% of the limit);
   add $5mm 10y.
+- Sizing rules: cut half and square-up trade in the direction that reduces |DV01| (cut half: at least $1mm);
+  DV01-flat has no minimum and may trade nothing; one-notch "sell half" is exactly half ($2.5mm). Client: the
+  off-the-run 5y coupon = auctionCouponRate(opening 5y). After a stop-out the only choice is hold: 0 points, shown
+  as "not scored". Labels say "(nothing to trade)" when the quantity is 0.
 
 ## 8. Grading (decision time only, never on the outcome)
 Stress loss S = worst P&L across a scenario set, fully repriced, no time passing:
@@ -101,7 +108,8 @@ DV01, CS01, delta, vega, single-name.
 - Poor: everything else.
 Feedback returns { cost, stressBefore, stressAfter, headroom, breachesAfter[] } plus a one-line reason led by the
 dominant term (breach > cost > stress). One-notch CDX reason must say it "hedges market-wide spreads, not Northwind's
-own risk".
+own risk". Reasons name the worst scenario before and after, with fixed clauses for "DV01-flat is
+not curve-flat" and "your delta was offsetting the worst case".
 
 ## 9. Score
 score = round(9999 × (0.45·D + 0.20·R + 0.15·P + 0.20·Q)); D = decision points ÷ 16 (best 2, ok 1, poor 0);
@@ -110,30 +118,35 @@ P = clamp(0.5 + P&L ÷ 700,000, 0, 1); Q = correct ÷ 3. Grades: A ≥ 8,500, B 
 
 Calibration targets (tests over ≥ 3,000 seeds):
 
-| Policy | Target | Simulation |
-|---|---|---|
-| Perfect decisions + 3/3 quiz | mean ≥ 8,600, ≥ 90% A | 8,857, 95% A |
-| Simple rules + 85% quiz | mean 7,400–8,300 | 7,850 |
-| Always the most expensive choice | mean 5,200–6,500 | 5,726 |
-| Random choices + random quiz | mean 4,300–5,300, A ≤ 0.5% | 4,768, 0 A |
-| Do nothing | mean ≤ 4,000 | 3,413 |
+| Policy | Target | Simulation | Game results |
+|---|---|---|---|
+| Perfect decisions + 3/3 quiz | mean ≥ 8,600, ≥ 90% A | 8,857, 95% A | 8,828, 95.2% A |
+| Simple rules + 85% quiz | mean 7,400–8,300 | 7,850 | 7,819 |
+| Always the most expensive choice | mean 5,200–6,500 | 5,726 | 5,758 |
+| Random choices + random quiz | mean 4,300–5,300, A ≤ 0.5% | 4,768, 0 A | 4,823, 0% A |
+| Do nothing | mean ≤ 4,000 | 3,413 | 3,359 |
 
 Simple rules: cut half before an event if DV01 > 75% of limit; sell to the limit on a fallen angel; buy back half
-the calls if vega > 80% of limit, else re-hedge if |delta| > 3; take and hedge client trades; otherwise hold.
-Stop-out rates: perfect ≤ 3.5%; simple rules ≤ 5%; do nothing 8–15%.
+the calls if vega > 80% of limit, else re-hedge if |delta| > 3; take and hedge client trades; cut DV01 by half on the
+geopolitical headline if DV01 > 75% of the limit; otherwise hold.
+Stop-out rates: perfect ≤ 3.5% (built 3.2%); simple rules ≤ 6% (built 5.2% over 12,000 seeds);
+do nothing 8–15% (built 11.6%).
 
 ## 10. Quiz (built after the close from the player's own numbers)
 One question from each family, choosing only valid ones; 4 choices each.
-- A. Risk number: DV01 just after the 08:30 decision; vega after the equity shock; or the calls' break-even move at the
+- A. Risk number: DV01 just after the 08:30 decision (only when |DV01| ≥ $1,000; sign shown); vega after the equity shock; or the calls' break-even move at the
   open √(2|θ|/Γ) in index points. Distractors ×0.5, ×1.5, ×2, rounded to $100 or 5 points, distinct, ascending.
 - B. P&L explanation: "Your option book made/lost $X today: which Greek explains most of it?" (delta, gamma, theta,
-  vega). Attribution per event with Greeks at the start of each move: Δ·ΔS, ½Γ·ΔS², θ·Δt, vega·Δσ. Ask only if the
-  largest component ≥ 1.5× the second; otherwise "which tenor moved most on [event]".
+  vega), "before bid/ask". Attribution per event with Greeks at the start of each move: Δ·ΔS, ½Γ·ΔS², θ·Δt, vega·Δσ;
+  the explanation includes an "other (higher-order)" residual line. Ask only if the largest component ≥ 1.5× the
+  second; otherwise "which tenor moved most" (scheduled events first, then any event, then the whole day, then
+  "which tenor moved least").
 - C. Why: downgrade with the corporate held ("Northwind fell $X while Treasuries didn't move. Why?" — the spread
   jumped; distractors: longer duration than the 10y (false, ~4.4 vs ~8), the Treasury hedge was too small, lower
   coupons); hot CPI or hawkish Fed ("Which tenor moved most?" — from realised moves, normally the 2y); in-line print or
-  dovish hold ("Why did vol fall?" — the event premium came out); CDX bought on the downgrade ("Why didn't CDX offset
-  it?").
+  dovish hold ("Why did vol fall?" — the event premium came out); CDX bought on the downgrade ("You bought CDX IG
+  protection after the downgrade. What does it protect you against?" — market-wide spread moves, not Northwind's own
+  news; the explanation notes it was bought after the jump).
 
 ## 11. Other notes
 - Pre-event views must not expose the realised move: { time, kind, phase: 'pre' | 'post', headline, outcomes:
