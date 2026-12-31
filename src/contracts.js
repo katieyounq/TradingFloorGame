@@ -199,6 +199,8 @@
  * src/engine/options.js
  *   bsPrice(option, market) -> index points per option (Black-Scholes with continuous dividend yield).
  *     years = 0 -> intrinsic value. RangeError on spot/strike <= 0, years < 0, vol <= 0 (when years > 0).
+ *     bsGreeks at years = 0 returns limit values: call delta 1 / 0 (put −1 / 0), ±0.5 exactly at the strike;
+ *     gamma, theta and vega 0.
  *   bsGreeks(option, market) -> { delta, gamma, theta, vega }
  *     delta per option (∂V/∂S), gamma per 1 index point, theta per calendar day (annual / 365),
  *     vega per 1 vol point (∂V/∂σ / 100). Tests: put-call parity C − P = S·e^(−qT) − K·e^(−rT); every Greek vs
@@ -208,11 +210,13 @@
  *     theta −0.0139/day.
  *   Leg = { kind: 'call' | 'put' | 'index', strike?, qty (signed: + long, − short), premium? (points per unit) }
  *   payoffAt(legs, spotAtExpiry) -> points (ignores premiums);  profitAt(legs, spotAtExpiry) -> payoff − Σ qty·premium
+ *     (RangeError if any leg lacks a finite premium)
  *   skewVol({ atmVol, skew, spot, strike }) -> max(atmVol − 0.04, atmVol − skew · ln(strike / spot))
- *     // put skew; realistic skew 0.3–0.8 (vol points per 1% moneyness)
+ *     // put skew; realistic skew 0.3–0.8 (vol points per 1% moneyness); RangeError if atmVol <= 0.04
  *
  * src/sim/index.js
  *   INDEX = { name: 'TFX 500', multiplier: 100 }   // $ per index point per option or index unit
+ *   Index level for all option levels: 4,000–6,000.
  *   gbmPath(rng, { spot, vol, years, steps, drift = 0 }) -> number[] (length steps + 1), lognormal:
  *     S(t+dt) = S(t) · exp((drift − ½σ²)dt + σ√dt·Z). Realism: index vol 12–35%.
  *
@@ -220,6 +224,8 @@
  *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20 }
  *   createPayoffRound(seed) -> Question[] = { mode: 'payoff' | 'profit', spots: number[], values: number[],
  *     strikes: number[], choices: [4 × { label, legs }], answer: index }
+ *     Labels are worded by the engine (e.g. "Bull call spread: long 4400 call, short 4600 call"); premiums are
+ *     unrounded — the UI rounds them for display.
  *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points), computed with payoffAt or
  *     profitAt for the answer's legs (profit-mode premiums from bsPrice, so they are realistic). Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
  *     spread, long/short straddle, long strangle. Both modes appear in every round; distractors are plausible
