@@ -74,6 +74,7 @@ export const UNSCHEDULED_LABELS = Object.freeze({
 // ---- grade reasons (section 8) ----------------------------------------------------------------------------------
 const LIMIT_NAMES = { dv01: 'DV01', cs01: 'CS01', delta: 'delta', vega: 'vega', singleName: 'single-name' };
 const QUALITY_WORDS = { best: 'Best', ok: 'OK', poor: 'Poor' };
+const NO_TRADE_NOTE = 'trades nothing here, so it counts as holding. ';
 const CDX_BASIS_NOTE = 'CDX IG hedges market-wide spreads, not Northwind\'s own risk';
 /** For DV01-flat with the 10y: the book is left long its larger 5y holding and short the 10y. */
 const curveNote = (fiveYearLong) => `DV01-flat is not curve-flat: long ${fiveYearLong}, short the 10y`;
@@ -121,7 +122,7 @@ export function reasonFor(result, graded, clientEdge) {
   const best = graded.results.find((r) => r.quality === 'best');
   const stress = (r) => `${stressChange(graded.worstBefore, r.worstAfter)} against ${dollars(graded.headroom)} of headroom`;
   const declineNote = ` Declining also forgoes ${dollars(clientEdge)} of client edge.`;
-  let text;
+  let body;
   if (result.quality === 'best') {
     let lead;
     if (result.breachesAfter.length > 0) {
@@ -130,28 +131,28 @@ export function reasonFor(result, graded, clientEdge) {
     }
     else if (Math.abs(result.cost) >= result.stressPenalty) lead = `it ${costPhrase(result, clientEdge)} and ${stress(result)}`;
     else lead = `it ${stress(result)} and ${costPhrase(result, clientEdge)}`;
-    text = `Best: ${lead}.`;
+    body = `${lead}.`;
   } else {
-    const word = QUALITY_WORDS[result.quality];
     const bestName = `the best choice, "${best.label}",`;
     if (result.dominant === 'breach') {
       const better = best.breachesAfter.length === 0 ? 'stays inside every limit' : `breaches fewer limits (${best.breachesAfter.length})`;
-      text = `${word}: it ${breachPhrase(result)}; ${bestName} ${better}.`;
-      if (result.id === 'decline') text += declineNote;
+      body = `it ${breachPhrase(result)}; ${bestName} ${better}.`;
+      if (result.id === 'decline') body += declineNote;
     } else if (result.dominant === 'cost' && result.id === 'decline') {
-      text = best.cost === -clientEdge
-        ? `${word}: it forgoes ${dollars(clientEdge)} of client edge that ${bestName} earns.`
-        : `${word}: it forgoes ${dollars(clientEdge)} of client edge; ${bestName} ${costPhrase(best, clientEdge)}.`;
+      body = best.cost === -clientEdge
+        ? `it forgoes ${dollars(clientEdge)} of client edge that ${bestName} earns.`
+        : `it forgoes ${dollars(clientEdge)} of client edge; ${bestName} ${costPhrase(best, clientEdge)}.`;
     } else if (result.dominant === 'cost') {
-      text = `${word}: it ${costPhrase(result, clientEdge)}, ${dollars(result.cost - best.cost)} worse than ${bestName} which ${costPhrase(best, clientEdge)}.`;
+      body = `it ${costPhrase(result, clientEdge)}, ${dollars(result.cost - best.cost)} worse than ${bestName} which ${costPhrase(best, clientEdge)}.`;
     } else {
       const edgeForgone = result.id === 'decline' && best.cost === -clientEdge;
-      text = `${word}: it ${stress(result)}; ${bestName} brings the worst case to ${worstText(best.worstAfter)} `
+      body = `it ${stress(result)}; ${bestName} brings the worst case to ${worstText(best.worstAfter)} `
         + `and ${costPhrase(best, clientEdge)}${edgeForgone ? ', which declining forgoes' : ''}.`;
-      if (result.id === 'decline' && !edgeForgone) text += declineNote;
+      if (result.id === 'decline' && !edgeForgone) body += declineNote;
     }
   }
-  if (result.tradesNothing) text = `Trades nothing here, so it counts as holding. ${text}`;
+  const sentence = result.tradesNothing ? `${NO_TRADE_NOTE}${body[0].toUpperCase()}${body.slice(1)}` : body;
+  let text = `${QUALITY_WORDS[result.quality]}: ${sentence}`;
   if (result.id === 'buyCdx') text = `${text} ${CDX_BASIS_NOTE}.`;
   const { corp, ust5 } = graded.positions;
   if (result.id === 'goFlat' && !result.tradesNothing && graded.scheduled && result.positionsAfter.ust10 < 0 && Math.max(corp, ust5) > 0) {

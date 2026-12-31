@@ -579,6 +579,7 @@ test('section 3: stop-loss flattens the book at bid/ask; later decisions score 0
     for (const s of steps.slice(first + 1)) {
       assert.deepEqual(s.view.choices.map((c) => c.id), ['hold']);
       assert.equal(s.feedback.quality, 'poor');
+      assert.match(s.feedback.reason, /^Not scored: stopped out\. /);
       assertClose(markBook(s.state).pnl, pnlAtStop, 1e-6, 'a flat book makes nothing');
     }
     assert.ok(state.decisions.slice(first + 1).every((d) => d.points === 0));
@@ -802,7 +803,13 @@ test('feedback.reason explains the grade: dominant term, and what the best choic
       const bestLabel = s.view.choices.find((c) => c.id === best.id).label;
       for (const r of results) {
         const { reason, quality } = r.feedback;
-        const body = reason.replace(/^Trades nothing here, so it counts as holding\. /, '');
+        // Every reason starts with Best: / OK: / Poor: (stop-out reasons, skipped here, start with Not scored:); a no-trade choice says so right after the label.
+        const label = { best: 'Best: ', ok: 'OK: ', poor: 'Poor: ' }[quality];
+        assert.ok(reason.startsWith(label), reason);
+        const tradesNothing = s.view.choices.find((c) => c.id === r.id).label.endsWith(' (nothing to trade)');
+        assert.equal(reason.startsWith(`${label}trades nothing here, so it counts as holding. It `), tradesNothing, reason);
+        assert.ok(!/Trades nothing/.test(reason), reason);
+        const body = reason.replace(/^(Best|OK|Poor): trades nothing here, so it counts as holding\. It /, '$1: it ');
         if (quality === 'best') {
           assert.match(body, /^Best: /);
           // Every best reason states the stress change, also when the best choice still breaches.

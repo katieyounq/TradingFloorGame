@@ -809,7 +809,7 @@ export function decide(state, choiceId) {
     ws = working(state);
     quality = 'poor';
     feedback = {
-      quality, reason: 'Stopped out: the book was flattened at the loss limit, so decisions no longer score.',
+      quality, reason: 'Not scored: stopped out. The book was flattened at the loss limit, so decisions no longer score.',
       cost: 0, stressBefore: 0, stressAfter: 0, headroom: Math.max(0, LIMITS.loss + pnlOf(state)), breachesAfter: [],
     };
   } else {
