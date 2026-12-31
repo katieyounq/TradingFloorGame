@@ -101,7 +101,8 @@
  *                               // tenor spreads (normal, flat or inverted shapes all possible); yields whole bp
  *   dailyMoveBp(rng) -> signed whole bp, never 0; ~80% |1–15|, ~20% |16–30|
  *
- * data/treasury_curves.js   (re-exported: SOURCE as CURVE_DATA_SOURCE; public US Treasury yields from FRED: DGS3MO, DGS2, DGS5, DGS10, DGS30; ES module)
+ * data/treasury_curves.js   (re-exported: SOURCE as CURVE_DATA_SOURCE; public US Treasury yields from FRED: DGS3MO,
+ *     DGS2, DGS5, DGS10, DGS30; ES module)
  *   export const SOURCE = 'FRED, Board of Governors of the Federal Reserve System (H.15)'   // re-exported below;
  *     the UI shows it as the data credit
  *   export const EPISODES = [ { id, date, nextDate, context, curveNow: Curve, curveNext: Curve } ]
@@ -131,7 +132,8 @@
  *       the answer in >= 3 of 5 questions and highest current yield not the answer in >= 2; the textbook
  *       approximation (C + (100 − P)/N) / ((100 + P)/2) must rank the answer first (redraw otherwise).
  *     Questions 6–10 ('credit'): maturities 2, 5 and 10 years (one each); one curve per round: 2y 1.50–5.00%,
- *       slope (10y − 2y) −50..+150 bp with |slope| >= 25 bp (needed so the widest spread can lose), 5y = 2y + 0.6 × slope, whole bp, all within 0.5–6%; ratings distinct per question with
+ *       slope (10y − 2y) −50..+150 bp with |slope| >= 25 bp (needed so the widest spread can lose), 5y = 2y + 0.6 ×
+ *         slope, whole bp, all within 0.5–6%; ratings distinct per question with
  *       spreads (bp, whole): UST 0 (spreadBp null), AA 30–80, A 60–130, BBB 100–220, BB 180–350;
  *       ytm = curve yield at that maturity + spread; top ytm beats second by >= 10 bp. Per round: at most one UST per
  *       question, BB in at most 2 questions, widest-spread bond NOT the answer in >= 2 questions, answer not the
@@ -158,7 +160,8 @@
  *     weighted ytm. Whole amounts that don't sum to budgetMm -> valid false WITH live stats (for the risk meter while
  *     building); negative, fractional or unknown-id entries -> valid false and null stats.
  *     Cash is a 3-month bill priced as 100 / (1 + y/2)^0.5 inside rateShock.js (bondPrice needs whole periods).
- *   evaluateRateShock(round, allocation) -> (RangeError if allocation invalid) { stats, meetsYieldTarget, scenarios: [{ shiftBp, durationEst,
+ *   evaluateRateShock(round, allocation) -> (RangeError if allocation invalid) { stats, meetsYieldTarget, scenarios: [{
+ *     shiftBp, durationEst,
  *     convexityEst, fullReprice, withinLimit }], scenariosPassed, withinDv01Limit, score, passed }
  *     withinDv01Limit = stats.dv01 <= dv01Limit (a hard risk limit, as on a desk).
  *     passed = meetsYieldTarget && withinDv01Limit && scenariosPassed >= RATE_SHOCK.scenariosToPass
@@ -173,7 +176,8 @@
  *     correct = pnl > 0
  *   curveTraderResult(results) -> { correct, total, netPnl, passed }   // passed = correct >= passMark && netPnl > 0
  *
- * src/game/progress.js: unchanged. Scores: L1 correct (bonus not stored), L2 correct, L3 evaluateRateShock().score (0–4), L4 correct.
+ * src/game/progress.js: unchanged. Scores: L1 correct (bonus not stored), L2 correct, L3 evaluateRateShock().score
+ *     (0–4), L4 correct.
  *   Curve Trader and the Level 1 sizing pick have no timer (judgement calls).
  *
  * ---------------------------------------------------------------------------------------------------------------
@@ -182,7 +186,8 @@
  * Bond desk details:
  *   Rate Shock scenarios become shapes: scenarios: [{ id, label, shiftsBp: { 0.25, 2, 5, 10, 30 } }] —
  *     'bearSteepener' (3m 0, 2y +5, 5y +50, 10y +65, 30y +60 — modelled on Feb–Mar 2021), parallel +50, parallel −50,
- *     stress parallel +100..+150. Each instrument is shocked by the shift at its own tenor. evaluateRateShock scenario rows carry
+ *     stress parallel +100..+150. Each instrument is shocked by the shift at its own tenor. evaluateRateShock scenario
+ *     rows carry
  *     { id, label, shiftsBp, durationEst, convexityEst, fullReprice, withinLimit }.
  *     portfolioStats also returns dv01ByTenor: { cash, 2, 5, 10, 30 } ($ per bp).
  *     Calibration (limits: dv01Limit $3,500–6,000, lossLimit 40×, target share 0.75), tested over 300 seeds:
@@ -221,7 +226,8 @@
  *     S(t+dt) = S(t) · exp((drift − ½σ²)dt + σ√dt·Z). Realism: index vol 12–35%.
  *
  * src/game/payoffPuzzle.js (Level 5)
- *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20, singles: 5 }   // Q1–singles are single options
+ *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20, singles: 5 }   // Q1–singles are single
+ *     options
  *   createPayoffRound(seed) -> Question[] = { mode: 'payoff' | 'profit', spots: number[], values: number[],
  *     strikes: number[], choices: [4 × { label, legs }], answer: index }
  *     Labels are worded by the engine with thousands separators (e.g. "Bull call spread: long 4,400 call, short
@@ -231,7 +237,8 @@
  *     the four choices (so markers don't reveal the answer).
  *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points; the range always includes every
  *     breakeven), computed with payoffAt or
- *     profitAt for the answer's legs (profit-mode premiums from bsPrice, so they are realistic). Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
+ *     profitAt for the answer's legs (profit-mode premiums from bsPrice, so they are realistic). Q1–5 single long/short
+ *     calls and puts; Q6–10 bull call spread, bear put
  *     spread, long/short straddle, long strangle. Both modes appear in every round; distractors are plausible
  *     (opposite side, call↔put, wrong strikes).
  *   checkPayoff(question, index | null) -> { correct, best }; payoffResult(results) -> { correct, total, passed }
@@ -242,13 +249,16 @@
  *     (quote.seed fixes the hidden true vol and the customer, so the outcome doesn't depend on the order of quotes;
  *     quotes worth under 5 points are redrawn)
  *     Options: 2–8 weeks, out-of-the-money or at-the-money only (puts at 90–100% of spot, calls at 100–110%, 5% steps), spot ~5,000, ATM vol 12–35% with skewVol (skew 0.3–0.8).
- *     market.vol = model vol; true vol (hidden) = model vol + g, g ~ Normal(0, σgap) truncated at ±2.5σgap, σgap 1.0–2.5
- *     vol points (higher the further the strike is from the money, either side, and the shorter the expiry). uncertainty = vega (points per vol point) × σgap,
+ *     market.vol = model vol; true vol (hidden) = model vol + g, g ~ Normal(0, σgap) truncated at ±2.5σgap, σgap
+ *     1.0–2.5
+ *     vol points (higher the further the strike is from the money, either side, and the shorter the expiry).
+ *     uncertainty = vega (points per vol point) × σgap,
  *     shown as "±1 s.d.".
  *   resolveQuote(quote, bid, ask) -> { customer: 'informed' | 'uninformed' | null, side: 'buys' | 'sells' | null,
  *     price, trueValue, edge, pnl, halfSpread, spreadToUncertainty }   // halfSpread = (ask − bid)/2 points;
  *                                                                     // spreadToUncertainty = halfSpread/uncertainty
- *     bid < ask, both > 0 and on the tick within 1e-9 (RangeError otherwise). One customer per quote: informed with probability
+ *     bid < ask, both > 0 and on the tick within 1e-9 (RangeError otherwise). One customer per quote: informed with
+ *     probability
  *     0.25 (trades only if trueValue > ask -> buys, or trueValue < bid -> sells); otherwise uninformed, arriving with
  *     probability exp(−0.35 · (h / uncertainty)²) where h = half-spread, buying or selling 50/50.
  *     edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
@@ -265,7 +275,8 @@
  *                  a 21-day ATM option (gamma), a 180-day ATM option (vega)
  *     startPosition: { [id]: qty }, targets: { delta: 0, gamma, vega }, bands: { delta: 6, gamma: 0.03, vega: 3000 } }
  *     Spot ~5,000, vol 15–25%, r 4%, q 1.5%; each step = 1 calendar day; realised vol = implied. gamma target one
- *     of −0.04 / 0 / +0.04 (a player setting the exact targets daily passes >= 90%; set-once <= 40%), vega target one of −8,000 / 0 / +8,000 ($ per vol point). Start position out of all
+ *     of −0.04 / 0 / +0.04 (a player setting the exact targets daily passes >= 90%; set-once <= 40%), vega
+ *     target one of −8,000 / 0 / +8,000 ($ per vol point). Start position out of all
  *     three bands (15–25 index units, 0.07–0.10 gamma and $7,000–10,000 vega away from target). Both options are
  *     calls, strikes rounded to 50, no drift. Whole-unit quantities (RangeError otherwise).
  *   positionGreeks(round, position, step) -> { delta (index units), gamma (index units per point),
