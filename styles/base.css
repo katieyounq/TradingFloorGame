@@ -17,6 +17,9 @@
   --color-highlight-hover: #ffd36e;
   --color-on-highlight: #14100a;
   --color-focus: #8cc8ff;
+  /* Feedback rings (animation only, never the sole signal): gain and loss at 45% opacity */
+  --color-gain-glow: rgba(60, 207, 122, 0.45);
+  --color-loss-glow: rgba(255, 107, 107, 0.45);
   /* Chart series (validated for CVD separation on the dark surface) */
   --color-series-now: #338ced;
   --color-series-next: #e76624;
@@ -48,6 +51,7 @@
   --radius-lg: 16px;
   --tap-min: 44px;
   --duration-fast: 150ms;
+  --duration-enter: 220ms;
   --content-max: 40rem;
 }
 
@@ -74,27 +78,26 @@ body {
 
 h1,
 h2,
-h3,
 p,
 ul {
   margin: 0;
 }
 
 h1,
-h2,
-h3 {
+h2 {
   line-height: var(--leading-tight);
 }
 
+/* Each screen has one h1 (its focused heading); sections inside it use h2. */
 h1 {
+  font-size: var(--text-xl);
+}
+
+.screen--start h1 {
   font-size: var(--text-2xl);
 }
 
 h2 {
-  font-size: var(--text-xl);
-}
-
-h3 {
   font-size: var(--text-lg);
 }
 
@@ -150,7 +153,6 @@ dd {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  animation: screen-in 200ms ease-out;
 }
 
 .screen--start {
@@ -197,6 +199,30 @@ dd {
 
 .ticker__down {
   color: var(--color-loss);
+}
+
+/* App bar: the sound toggle above every screen */
+
+.app-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-3);
+}
+
+.sound-toggle {
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.sound-toggle__state {
+  min-width: 1.75em;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  text-align: left;
+}
+
+.sound-toggle[aria-pressed="true"] .sound-toggle__state {
+  color: var(--color-gain);
 }
 
 /* Buttons */
@@ -379,6 +405,7 @@ button.card:hover {
 
 .pip--current {
   border-color: var(--color-highlight);
+  transform: scale(1.2); /* paint only: the pip's layout box is unchanged */
 }
 
 .pip--correct {
@@ -953,6 +980,11 @@ button.card:hover {
   text-align: left;
 }
 
+/* Row headers are labels: they wrap on narrow screens so number columns never push the table wider. */
+.data-table th[scope="row"] {
+  white-space: normal;
+}
+
 .data-table thead th {
   color: var(--color-text-muted);
   font-weight: 600;
@@ -1243,6 +1275,23 @@ button.card:hover {
   text-align: center;
 }
 
+/* Very narrow phones (320 px): the controls take the full row and the value shares what is left, so a two-step
+   stepper (e.g. ±0.05 and ±1.00) fits without scrolling sideways. */
+@media (max-width: 22rem) {
+  .stepper__controls {
+    width: 100%;
+  }
+
+  .stepper__step {
+    padding-inline: 2px;
+  }
+
+  .stepper__value {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .pip--skipped {
   border-style: dashed;
   border-color: var(--color-text-muted);
@@ -1484,7 +1533,63 @@ button.card:hover {
   color: var(--color-loss);
 }
 
-/* Motion preferences */
+/* Motion: short, purposeful and only with no reduced-motion preference. The animations use opacity, transform,
+   box-shadow or a stroke dash; the meter and countdown fills ease their width inside the native control, whose own
+   box never changes size. So nothing else on the page moves or reflows. Each animation restarts when its element
+   appears (a hidden reveal shown, a class added) and none carries meaning that the text doesn't also give. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .screen {
+    animation: screen-in var(--duration-enter) ease-out;
+  }
+
+  .reveal {
+    animation: fade-up var(--duration-enter) ease-out;
+  }
+
+  .reveal__verdict {
+    transform-origin: left center;
+    animation: verdict-pop 320ms cubic-bezier(0.2, 0.8, 0.3, 1.2);
+  }
+
+  .pick--best,
+  .choice--best {
+    animation: ring-gain 700ms ease-out;
+  }
+
+  .pick--wrong,
+  .choice--poor,
+  .risk-meter--over,
+  .greek--out,
+  .callout--alert,
+  .news-flash {
+    animation: ring-loss 700ms ease-out;
+  }
+
+  .news-flash {
+    animation-name: ring-highlight;
+  }
+
+  .pip {
+    transition: background-color 200ms, border-color 200ms, transform 200ms;
+  }
+
+  /* Live meters ease to their new value (Chromium; other engines jump straight there). */
+  .risk-meter__bar::-webkit-meter-optimum-value,
+  .risk-meter__bar::-webkit-meter-suboptimum-value,
+  .risk-meter__bar::-webkit-meter-even-less-good-value {
+    transition: inline-size 250ms ease-out;
+  }
+
+  .countdown__bar::-webkit-progress-value {
+    transition: inline-size 100ms linear;
+  }
+
+  /* The payoff line draws in from left to right (pathLength="1" on the line). */
+  .payoff-chart__line {
+    animation: draw-line 450ms ease-out;
+  }
+}
 
 @keyframes screen-in {
   from {
@@ -1497,13 +1602,73 @@ button.card:hover {
   }
 }
 
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes verdict-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ring-gain {
+  from {
+    box-shadow: 0 0 0 0 var(--color-gain-glow);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes ring-loss {
+  from {
+    box-shadow: 0 0 0 0 var(--color-loss-glow);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes ring-highlight {
+  from {
+    box-shadow: 0 0 0 0 var(--color-highlight);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes draw-line {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Reduced motion: no animations or transitions at all (hover colours change instantly). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

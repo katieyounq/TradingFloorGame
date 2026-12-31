@@ -10,7 +10,7 @@ export function lessonCard({ eyebrow, title, points, callout = '', actionLabel, 
     backButton(onBack),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: eyebrow }),
-      heading(2, title),
+      heading(1, title),
     ]),
     el('ul', { className: 'lesson__points' }, points.map((text) => el('li', { text }))),
     callout ? el('p', { className: 'callout', text: callout }) : null,

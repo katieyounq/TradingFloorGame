@@ -229,7 +229,7 @@ function roundScreen(nav) {
 
   const scoreBar = createScoreBar(questions.length);
   const countdown = createCountdown(YIELD_HUNTER.secondsPerQuestion);
-  const title = heading(2, '');
+  const title = heading(1, '');
   const prompt = el('p', { className: 'question__move', attrs: { id: 'yh-prompt' } });
   title.setAttribute('aria-describedby', 'yh-prompt');
   const context = el('div', { className: 'question__context' });
@@ -386,7 +386,7 @@ function resultsScreen(nav, { outcomes }) {
     debrief: [missesLine(outcomes), creditLine(outcomes)].filter(Boolean),
     note: saveNote(saved),
     actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: 'yieldHunter.round', passed: summary.passed,
+      level: LEVEL, deskId: DESK, retryScreen: YIELD_HUNTER_LEVEL.retryScreen, passed: summary.passed,
     }),
   });
 }
@@ -395,6 +395,7 @@ function resultsScreen(nav, { outcomes }) {
 export const YIELD_HUNTER_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'yieldHunter.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'yieldHunter.round': roundScreen,
     'yieldHunter.results': resultsScreen,

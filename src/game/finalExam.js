@@ -8,6 +8,8 @@
  * The market path is drawn when the day is created and never depends on the player's choices (section 5).
  * The draws and the event order are kept in a module-private WeakMap keyed by the Day, so the UI cannot read
  * future moves; Day and State objects are frozen and every function returns new objects.
+ * The quiz questions live in examQuiz.js and the headlines, labels and grade reasons in examText.js; this module
+ * owns the market model, the book, grading and the API.
  */
 import { createRng, randomInt, shuffle } from '../sim/random.js';
 import { auctionCouponRate } from '../sim/yields.js';
@@ -15,6 +17,10 @@ import { formatLevel, INDEX } from '../sim/index.js';
 import { bondPrice, dv01, modifiedDuration } from '../engine/bonds.js';
 import { bsPrice, bsGreeks, skewVol } from '../engine/options.js';
 import { BP, BP_PER_UNIT, DAYS_PER_YEAR, VOL_POINT } from '../engine/units.js';
+import { questionsFor } from './examQuiz.js';
+import {
+  mm, tradeText, unitsText, rangeText, SCHEDULED_HEADLINES, unscheduledHeadline, UNSCHEDULED_LABELS, reasonFor,
+} from './examText.js';
 
 export const FINAL_EXAM = Object.freeze({
   events: 8,
@@ -93,10 +99,7 @@ const gradeCache = new WeakMap();
 
 // ---- small helpers ----------------------------------------------------------------------------------------------
 const signOf = (value) => (value > 0 ? 1 : value < 0 ? -1 : 0);
-const roundTo = (value, step) => Math.round(value / step) * step;
 const between = (u, low, high) => low + (high - low) * u;
-const dollars = (value) => `${value < 0 ? '−' : ''}$${formatLevel(Math.round(Math.abs(value)))}`;
-const signed = (value, digits) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(digits)}`;
 
 function deepFreeze(value) {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -374,9 +377,6 @@ function flattenAll(ws) {
 
 /** $mm of 10y that carries `dv01Dollars` of DV01, as a whole number. */
 const tenYearFor = (risk, dv01Dollars) => Math.round(dv01Dollars / risk.d10);
-const buySell = (qty) => (qty >= 0 ? 'buy' : 'sell');
-const mm = (face) => `$${formatLevel(Math.abs(face))}mm`;
-const tradeText = (qty, what) => `${buySell(qty)} ${mm(qty)} ${what}`;
 
 // ---- Section 7: choices ------------------------------------------------------------------------------------------
 /**
@@ -387,11 +387,13 @@ function choicesFor(ws, event, unscheduledMove) {
   const risk = riskOf(ws.terms, market, positions);
   const hold = { id: 'hold', label: 'Hold', act: () => {} };
   const cutQty = risk.dv01 === 0 ? 0 : -signOf(risk.dv01) * Math.max(1, Math.abs(tenYearFor(risk, risk.dv01 / 2)));
-  const cutHalf = { id: 'cutHalf', label: `Cut DV01 by half: ${tradeText(cutQty, '10y')}`, act: (s) => trade(s, 'ust10', cutQty) };
+  const overshoots = Math.abs(risk.dv01 + cutQty * risk.d10) > Math.abs(risk.dv01);   // the $1mm minimum on a near-flat book
+  const cutLabel = overshoots ? 'Trim DV01 (smallest trade, overshoots flat)' : 'Cut DV01 by half';
+  const cutHalf = { id: 'cutHalf', label: `${cutLabel}: ${tradeText(cutQty, '10y')}`, act: (s) => trade(s, 'ust10', cutQty) };
   const flatQty = -tenYearFor(risk, risk.dv01);
   const sellCorp = { id: 'sellCorp', label: `Sell all the corporate (${mm(positions.corp)} Northwind)`, act: (s) => trade(s, 'corp', -s.positions.corp) };
   const hedgeUnits = -Math.round(risk.delta);
-  const reHedge = { id: 'rehedge', label: `Re-hedge delta: ${buySell(hedgeUnits)} ${Math.abs(hedgeUnits)} index units`, act: rehedge };
+  const reHedge = { id: 'rehedge', label: `Re-hedge delta: ${unitsText(hedgeUnits)}`, act: rehedge };
   const addTen = { id: 'addTenYear', label: `Add ${mm(ADD_TEN_YEAR_FACE)} 10y`, act: (s) => trade(s, 'ust10', ADD_TEN_YEAR_FACE) };
   const buyCalls = (qty, id, label) => ({ id, label, act: (s) => { trade(s, 'calls', qty); rehedge(s); } });
   const shortCalls = -positions.calls;
@@ -582,6 +584,19 @@ function enterEvent(ws, index) {
 }
 
 // ---- grading (section 8) -----------------------------------------------------------------------------------------
+/**
+ * The largest part of a non-best choice's utility gap to the best choice ($): 'breach', 'cost' or 'stress' (ties go
+ * to the earlier one). The reason leads with it (section 8).
+ */
+function dominantTerm(result, best) {
+  const gaps = {
+    breach: GRADING.breachPenalty * (result.breachesAfter.length - best.breachesAfter.length),
+    cost: result.cost - best.cost,
+    stress: result.stressPenalty - best.stressPenalty,
+  };
+  return ['breach', 'cost', 'stress'].reduce((a, b) => (gaps[b] > gaps[a] ? b : a));
+}
+
 function gradeChoices(state) {
   const cached = gradeCache.get(state);
   if (cached) return cached;
@@ -598,18 +613,18 @@ function gradeChoices(state) {
     const worstAfter = worstCaseOf(terms, ws.market, ws.positions, scenarios);
     const stressAfter = worstAfter.loss;
     const breachesAfter = breachList(breachesOf(riskOf(terms, ws.market, ws.positions), ws.market.rating));
-    const terms3 = {
+    const penalties = {
       soft: GRADING.softWeight * Math.max(0, stressAfter - GRADING.softShare * headroom),
       hard: GRADING.hardWeight * Math.max(0, stressAfter - headroom),
       increase: GRADING.increaseWeight * Math.max(0, stressAfter - stressBefore),
     };
-    const utility = -cost - terms3.soft - terms3.hard - terms3.increase - GRADING.breachPenalty * breachesAfter.length;
+    const utility = -cost - penalties.soft - penalties.hard - penalties.increase - GRADING.breachPenalty * breachesAfter.length;
     const tradesNothing = choice.id !== 'hold' && choice.id !== 'decline' && cost === 0
       && Object.keys(ws.positions).every((leg) => ws.positions[leg] === state.positions[leg]);
     return {
       id: choice.id, label: tradesNothing ? `${choice.label} (nothing to trade)` : choice.label,
-      ws, cost, stressAfter, worstAfter, breachesAfter, utility,
-      stressPenalty: terms3.soft + terms3.hard + terms3.increase, tradesNothing,
+      ws, positionsAfter: ws.positions, cost, stressAfter, worstAfter, breachesAfter, utility,
+      stressPenalty: penalties.soft + penalties.hard + penalties.increase, tradesNothing,
     };
   });
   const best = Math.max(...results.map((r) => r.utility));
@@ -620,89 +635,13 @@ function gradeChoices(state) {
     else if (r.breachesAfter.length === fewestBreaches && r.utility >= best - tolerance) r.quality = 'ok';
     else r.quality = 'poor';
   }
-  const graded = { event, state, stressBefore, worstBefore, headroom, results };
+  const bestResult = results.find((r) => r.quality === 'best');
+  for (const r of results) if (r.quality !== 'best') r.dominant = dominantTerm(r, bestResult);
+  const graded = {
+    stressBefore, worstBefore, headroom, results, scheduled: isScheduled(event.kind), positions: state.positions,
+  };
   gradeCache.set(state, graded);
   return graded;
-}
-
-const LIMIT_NAMES = { dv01: 'DV01', cs01: 'CS01', delta: 'delta', vega: 'vega', singleName: 'single-name' };
-const CDX_BASIS_NOTE = 'CDX IG hedges market-wide spreads, not Northwind\'s own risk';
-
-const QUALITY_WORDS = { best: 'Best', ok: 'OK', poor: 'Poor' };
-const CURVE_NOTE = 'DV01-flat is not curve-flat: long the 5y corporate, short the 10y';
-const DELTA_NOTE = 'Re-hedging made it worse: your delta was offsetting the worst case';
-const STRESS_SAME = 0.5;   // dollars: stress changes smaller than this read as unchanged
-
-/** "−$57,639 (Surprise hike)", or "$0" when no scenario loses. */
-const worstText = (worst) => (worst.loss > 0 ? `${dollars(-worst.loss)} (${worst.scenario})` : '$0 (no scenario loses)');
-
-/** How a choice moved the worst case. */
-function stressChange(before, after) {
-  if (Math.abs(after.loss - before.loss) < STRESS_SAME) return `leaves the worst case at ${worstText(after)}`;
-  if (before.loss > 0 && after.loss > 0 && before.scenario === after.scenario) {
-    return `takes the worst case (${after.scenario}) from ${dollars(-before.loss)} to ${dollars(-after.loss)}`;
-  }
-  return `takes the worst case from ${worstText(before)} to ${worstText(after)}`;
-}
-
-/** What a choice did about cost: bid/ask paid, client edge earned or forgone. */
-function costPhrase(result) {
-  if (result.id === 'decline') return `forgoes ${dollars(CLIENT_EDGE)} of client edge`;
-  if (result.cost === -CLIENT_EDGE) return `earns ${dollars(CLIENT_EDGE)} of client edge`;
-  if (result.cost < 0) return `earns ${dollars(-result.cost)} net (client edge less bid/ask)`;
-  return result.cost === 0 ? 'costs nothing' : `pays ${dollars(result.cost)} in bid/ask`;
-}
-
-const breachPhrase = (result) => {
-  const names = result.breachesAfter.map((key) => LIMIT_NAMES[key]).join(', ');
-  return `leaves the book over its ${names} limit${result.breachesAfter.length > 1 ? 's' : ''}`;
-};
-
-/**
- * Plain-words reason for the grade (section 8), led by the dominant term: a limit breach, the cost (or forgone
- * client edge), or the stress change. For a non-best choice the dominant term is the largest part of its utility
- * gap to the best choice, and the reason says what the best choice did better.
- */
-function reasonFor(result, graded) {
-  const best = graded.results.find((r) => r.quality === 'best');
-  const stress = (r) => `${stressChange(graded.worstBefore, r.worstAfter)} against ${dollars(graded.headroom)} of headroom`;
-  let text;
-  if (result.quality === 'best') {
-    let lead;
-    if (result.breachesAfter.length > 0) {
-      lead = `it ${breachPhrase(result)}, but every alternative breaches as much or more; it ${costPhrase(result)}`;
-    }
-    else if (Math.abs(result.cost) >= result.stressPenalty) lead = `it ${costPhrase(result)} and ${stress(result)}`;
-    else lead = `it ${stress(result)} and ${costPhrase(result)}`;
-    text = `Best: ${lead}.`;
-  } else {
-    const gaps = {
-      breach: GRADING.breachPenalty * (result.breachesAfter.length - best.breachesAfter.length),
-      cost: result.cost - best.cost,
-      stress: result.stressPenalty - best.stressPenalty,
-    };
-    const dominant = ['breach', 'cost', 'stress'].reduce((a, b) => (gaps[b] > gaps[a] ? b : a));
-    const word = QUALITY_WORDS[result.quality];
-    const bestName = `the best choice, "${best.label}",`;
-    if (dominant === 'breach') {
-      const better = best.breachesAfter.length === 0 ? 'stays inside every limit' : `breaches fewer limits (${best.breachesAfter.length})`;
-      text = `${word}: it ${breachPhrase(result)}; ${bestName} ${better}.`;
-      if (result.id === 'decline') text = `${text} Declining also forgoes ${dollars(CLIENT_EDGE)} of client edge.`;
-    } else if (dominant === 'cost') {
-      text = `${word}: it ${costPhrase(result)}, ${dollars(gaps.cost)} worse than ${bestName} which ${costPhrase(best)}.`;
-    } else {
-      text = `${word}: it ${stress(result)}; ${bestName} brings the worst case to ${worstText(best.worstAfter)} `
-        + `and ${costPhrase(best)}.`;
-      if (result.id === 'decline') text = `${text} Declining also forgoes ${dollars(CLIENT_EDGE)} of client edge.`;
-    }
-  }
-  if (result.tradesNothing) text = `Trades nothing here, so it counts as holding. ${text}`;
-  if (result.id === 'buyCdx') text = `${text} ${CDX_BASIS_NOTE}.`;
-  if (result.id === 'goFlat' && isScheduled(graded.event.kind) && graded.state.positions.corp > 0) {
-    text = `${text} ${CURVE_NOTE}.`;
-  }
-  if (result.id === 'rehedge' && result.stressAfter > graded.stressBefore + STRESS_SAME) text = `${text} ${DELTA_NOTE}.`;
-  return text;
 }
 
 // ---- exported API ------------------------------------------------------------------------------------------------
@@ -798,40 +737,6 @@ export function startExam(day) {
   return deepFreeze(ws);
 }
 
-function rangeText(outcome) {
-  const low = makeMove(outcome.move(0));
-  const high = makeMove(outcome.move(1));
-  const span = (a, b, digits, unit) => (a === b ? `${signed(a, digits)}${unit}` : `${signed(a, digits)} to ${signed(b, digits)}${unit}`);
-  return `2y ${span(low.yieldsBp[2], high.yieldsBp[2], 0, ' bp')}, 10y ${span(low.yieldsBp[10], high.yieldsBp[10], 0, ' bp')}, `
-    + `index ${span(low.indexPct, high.indexPct, 2, '%')}, vol ${span(low.volPts, high.volPts, 1, ' pts')}`;
-}
-
-const SCHEDULED_HEADLINES = {
-  cpi: 'CPI at 08:30: consensus +0.3% m/m. A hot print hits the front end hardest.',
-  payrolls: 'Payrolls at 08:30: consensus +180k jobs, unemployment 4.1%.',
-  fomc: 'FOMC decision at 14:00: the market expects rates on hold; the statement sets the tone.',
-  fedChair: 'The Fed Chair speaks at 14:00 on the outlook for rates.',
-};
-
-function unscheduledHeadline(move) {
-  const index = `TFX ${signed(move.indexPct, 2)}%`;
-  const vol = `vol ${signed(move.volPts, 1)} pts`;
-  const tenYearText = `10y ${signed(move.yieldsBp[10], 0)} bp`;
-  switch (move.outcome) {
-    case 'fallenAngel': return `Northwind cut to BB+: a fallen angel. Its spread widens ${move.spreadBp} bp; forced sellers are coming.`;
-    case 'oneNotch': return `Northwind downgraded one notch to BBB−. Its spread widens ${move.spreadBp} bp.`;
-    case 'sellOff': return `Equity sell-off: ${index}, ${vol}, ${tenYearText}, CDX ${signed(move.cdxBp, 0)} bp.`;
-    case 'squeeze': return `Short squeeze in equities: ${index}, ${vol}.`;
-    case 'flightToQuality': return `Geopolitical flare-up, flight to quality: ${tenYearText}, ${index}, ${vol}.`;
-    case 'deEscalation': return `Tensions ease: ${tenYearText}, ${index}, ${vol}.`;
-    case 'quiet': return 'Quiet hour: little news while time decay ticks in.';
-    case 'clientSells': return `A client wants to sell you ${mm(CLIENT_FACE)} of an off-the-run 5y Treasury, 1/32 under mid.`;
-    case 'clientBuys': return `A client wants to buy ${mm(CLIENT_FACE)} of an off-the-run 5y Treasury from you, 1/32 over mid.`;
-    case 'reversal': return `Into the close: the day's move reverses. ${index}, ${tenYearText}, ${vol}.`;
-    default: return `Into the close: the day's move accelerates. ${index}, ${tenYearText}, ${vol}.`;
-  }
-}
-
 /**
  * The event the player faces now.
  * @param {object} state  from startExam or decide
@@ -851,7 +756,7 @@ export function currentEvent(state) {
       id: outcome.name,
       name: outcome.label,
       prob: outcome.prob,
-      rangeText: rangeText(outcome),
+      rangeText: rangeText(makeMove(outcome.move(0)), makeMove(outcome.move(1))),
       pnlAtExtreme: bookValue(state.terms, moved(state.market, makeMove(outcome.move(1))), state.positions) - base,
     }))
     : null;
@@ -863,18 +768,11 @@ export function currentEvent(state) {
     time: event.time,
     kind: event.kind,
     phase: scheduled ? 'pre' : 'post',
-    headline: scheduled ? SCHEDULED_HEADLINES[event.kind] : unscheduledHeadline(state.lastMove),
+    headline: scheduled ? SCHEDULED_HEADLINES[event.kind] : unscheduledHeadline(state.lastMove, CLIENT_FACE),
     outcomes,
     choices,
   });
 }
-
-const UNSCHEDULED_LABELS = {
-  fallenAngel: 'Fallen angel (BB+)', oneNotch: 'One-notch downgrade (BBB−)', sellOff: 'Equity sell-off',
-  squeeze: 'Short squeeze', flightToQuality: 'Flight to quality', deEscalation: 'De-escalation', quiet: 'Quiet hour',
-  clientSells: 'Client sells', clientBuys: 'Client buys', reversal: 'Late-day reversal',
-  acceleration: 'Late-day acceleration',
-};
 
 /** The move as the UI sees it (no internal fields). */
 function publicMove(kind, move) {
@@ -921,7 +819,7 @@ export function decide(state, choiceId) {
     ws = working(result.ws);
     quality = result.quality;
     feedback = {
-      quality, reason: reasonFor(result, graded), cost: result.cost, stressBefore: graded.stressBefore,
+      quality, reason: reasonFor(result, graded, CLIENT_EDGE), cost: result.cost, stressBefore: graded.stressBefore,
       stressAfter: result.stressAfter, headroom: graded.headroom, breachesAfter: result.breachesAfter,
     };
   }
@@ -990,191 +888,6 @@ function markOf(state, scenarios) {
   };
 }
 
-// ---- Section 10: quiz --------------------------------------------------------------------------------------------
-const TENOR_LABELS = ['2y', '5y', '10y', '30y'];
-const EVENT_NAMES = {
-  cpi: 'the CPI release', payrolls: 'payrolls', fomc: 'the FOMC decision', fedChair: "the Fed Chair's remarks",
-  downgrade: 'the Northwind downgrade', equityShock: 'the equity shock', geopolitics: 'the geopolitical news',
-  quiet: 'the quiet hour', client: 'the client trade', lateDay: 'the late-day move',
-};
-
-/** A number question: the answer and ×0.5, ×1.5, ×2, each rounded to `step`; null unless all four differ. */
-function numberQuestion(question, value, step, format, explain) {
-  const multiples = [1, 0.5, 1.5, 2].map((m) => roundTo(Math.abs(value) * m, step));
-  if (new Set(multiples).size !== 4 || multiples[1] <= 0) return null;
-  const ascending = [...multiples].sort((a, b) => a - b);
-  return {
-    question, choices: ascending.map(format), answer: ascending.indexOf(multiples[0]), explanation: explain(format(multiples[0])),
-  };
-}
-
-/**
- * A "which tenor moved most" (or least, pick = Math.min) question from bp moves per tenor; null unless exactly one
- * tenor is the answer and something moved.
- */
-function extremeTenor(question, yieldsBp, eventIndex, pick = Math.max) {
-  const sizes = TENOR_KEYS.map((tenor) => Math.abs(yieldsBp[tenor]));
-  const answer = pick(...sizes);
-  if (Math.max(...sizes) === 0 || sizes.filter((size) => size === answer).length > 1) return null;
-  const moves = TENOR_KEYS.map((tenor, i) => `${TENOR_LABELS[i]} ${signed(yieldsBp[tenor], 0)} bp`).join(', ');
-  const index = sizes.indexOf(answer);
-  const why = pick === Math.max && index === 0
-    ? ' The front end moves most on news about the Fed\'s next steps.'
-    : '';
-  return {
-    question, choices: [...TENOR_LABELS], answer: index, eventIndex,
-    explanation: `The moves were ${moves}: the ${TENOR_LABELS[index]} moved ${pick === Math.max ? 'most' : 'least'}.${why}`,
-  };
-}
-
-/** "Which tenor moved most on [event]?" from the realised (whole-bp) move. */
-function tenorQuestion(history, index) {
-  const record = history.events[index];
-  return record
-    ? extremeTenor(`Which Treasury yield moved most on ${EVENT_NAMES[record.kind]}?`, record.move.yieldsBp, index)
-    : null;
-}
-
-function textQuestion(rng, question, answer, distractors, explanation) {
-  const choices = shuffle(rng, [answer, ...distractors]);
-  return { question, choices, answer: choices.indexOf(answer), explanation };
-}
-
-const MIN_DV01_QUESTION = 1000;   // $ per bp: below this the DV01 question only tests rounding
-const pickOne = (rng, list) => list[randomInt(rng, 0, list.length - 1)];
-
-function familyA(rng, state) {
-  const { history, terms } = state;
-  const open = terms.openMarket;
-  const greeks = bsGreeks(callSpec(terms, open), callMarket(terms, open));
-  const breakEven = Math.sqrt((2 * Math.abs(greeks.theta)) / Math.abs(greeks.gamma));
-  const money = (value) => `$${formatLevel(value)}`;
-  const vega = history.vegaAfterShock ?? 0;
-  const dv01First = history.dv01AfterFirst ?? 0;
-  const candidates = [
-    Math.abs(dv01First) >= MIN_DV01_QUESTION && numberQuestion(
-      `How much DV01 were you ${dv01First < 0 ? 'short' : 'long'} just after the 08:30 decision ($ per bp, nearest $100)?`,
-      dv01First, 100, money,
-      (answer) => `DV01 is what the book makes if yields fall 1 bp. After your 08:30 trade you were `
-        + `${dv01First < 0 ? 'short' : 'long'} about ${answer} per bp, so the book ${dv01First < 0 ? 'loses' : 'makes'} `
-        + 'that much for each 1 bp fall in yields: the 10y, the Northwind bond and any 5y Treasuries added together.'),
-    numberQuestion(`How much vega were you ${vega < 0 ? 'short' : 'long'} just after the equity shock ($ per vol point, nearest $100)?`,
-      vega, 100, money,
-      (answer) => `Vega is the P&L for a 1-point rise in implied vol. After your equity-shock decision the calls left you `
-        + `${vega < 0 ? 'short' : 'long'} about ${answer} per vol point.`),
-    numberQuestion('At the open, how far did the index have to move in a day for the calls\' gamma loss to equal their '
-      + 'theta (break-even move √(2|θ|/Γ), nearest 5 points)?', breakEven, 5, (value) => `${value} points`,
-      (answer) => `A short option earns theta each day and loses ½·Γ·move² on the move; they balance at √(2|θ|/Γ) ≈ ${answer}, `
-        + 'about one day\'s 1 s.d. move (spot × vol / √365). Bigger daily moves lose money; smaller ones make it.'),
-  ].filter(Boolean);
-  return pickOne(rng, candidates);
-}
-
-/**
- * Family B: which Greek explains most of the option book's P&L, asked when the largest component is at least 1.5×
- * the second; otherwise a tenor question. On the rare day with no tenor question either (about 1 in 20,000), the
- * Greek question is asked anyway as long as one component is strictly largest.
- */
-function familyB(state) {
-  const { attribution } = state;
-  const sizes = ['delta', 'gamma', 'theta', 'vega'].map((key) => Math.abs(attribution[key]));
-  const sorted = [...sizes].sort((a, b) => b - a);
-  const made = attribution.actual >= 0 ? 'made' : 'lost';
-  const names = ['Delta', 'Gamma', 'Theta', 'Vega'];
-  const answer = sizes.indexOf(sorted[0]);
-  const keys = ['delta', 'gamma', 'theta', 'vega'];
-  const parts = keys.map((key, i) => `${names[i].toLowerCase()} ${dollars(roundTo(attribution[key], 100))}`);
-  const other = attribution.actual - keys.reduce((sum, key) => sum + attribution[key], 0);
-  const greek = {
-    question: `Before bid/ask, your option book (the calls and their index hedge) ${made} `
-      + `${dollars(Math.abs(roundTo(attribution.actual, 100)))} today. Which Greek explains most of it?`,
-    choices: names,
-    answer,
-    explanation: `Using the Greeks at the start of each move (Δ·ΔS, ½Γ·ΔS², θ·Δt, vega·Δσ): ${parts.join(', ')}, `
-      + `other (higher-order) ${dollars(roundTo(other, 100))}; together ${dollars(roundTo(attribution.actual, 100))}. `
-      + `${names[answer]} was the largest part.`,
-  };
-  if (sorted[0] > 0 && sorted[0] >= 1.5 * sorted[1]) return greek;
-  const tenor = tenorFallback(state);
-  if (tenor) return tenor;
-  if (sorted[0] > sorted[1]) return greek;
-  throw new Error('buildQuiz: no valid family B question');
-}
-
-/**
- * Family B's fallback tenor question: the scheduled events first, then any event, then the whole day (open to
- * close). Rounded moves can tie (e.g. 2y +9 and 5y +8.6 -> +9), so an event is skipped unless one tenor moved most.
- * If every one ties (about 2% of days), which tenor moved least on an event, in the same order; null if none.
- */
-function tenorFallback(state) {
-  const order = [0, 5, 1, 2, 3, 4, 6, 7];
-  for (const index of order) {
-    const question = tenorQuestion(state.history, index);
-    if (question) return question;
-  }
-  const dayMove = {};
-  for (const tenor of TENOR_KEYS) dayMove[tenor] = state.market.curve[tenor] - state.terms.openMarket.curve[tenor];
-  const wholeDay = extremeTenor('Which Treasury yield moved most over the whole day?', dayMove, -1);
-  if (wholeDay) return wholeDay;
-  for (const index of order) {
-    const record = state.history.events[index];
-    const least = extremeTenor(`Which Treasury yield moved least on ${EVENT_NAMES[record.kind]}?`, record.move.yieldsBp, index, Math.min);
-    if (least) return least;
-  }
-  return null;
-}
-
-/** Why Northwind fell on the downgrade: with the player's own loss when the bonds were held. */
-function downgradeQuestion(rng, corpPnl, spreadBp) {
-  const question = corpPnl < 0
-    ? `Your Northwind bonds fell ${dollars(-corpPnl)} on the downgrade while Treasuries barely moved. Why?`
-    : 'Northwind bonds fell on the downgrade while Treasuries barely moved. Why?';
-  return textQuestion(rng, question, 'Northwind\'s own credit spread jumped: the loss was issuer risk, not rates',
-    ['The corporate has a longer duration than the 10y', 'The Treasury hedge was too small', 'Its coupon is lower than the 10y\'s'],
-    `The downgrade widened Northwind's spread by ${spreadBp} bp while Treasury yields moved about 1 bp at most. A `
-      + 'Treasury hedge only covers rates. The 5y corporate\'s duration (~4.4) is shorter than the 10y\'s (~8), not longer.');
-}
-
-/**
- * Family C, choosing only valid questions; a tenor question avoids the event family B asked about. If none is
- * valid, the downgrade question without the player's amount (the downgrade happens every day).
- */
-function familyC(rng, state, excludeIndex) {
-  const { history } = state;
-  const candidates = [];
-  const downgrade = history.downgrade;
-  const downgradeSpread = history.events.find((record) => record?.kind === 'downgrade').move.spreadBp;
-  if (downgrade && downgrade.corpHeld > 0 && downgrade.corpPnl < 0) {
-    candidates.push(() => downgradeQuestion(rng, downgrade.corpPnl, downgradeSpread));
-  }
-  history.events.forEach((record, index) => {
-    if (!record) return;
-    const hawkish = (record.kind === 'cpi' && record.outcome === 'hot')
-      || (FED_KINDS.has(record.kind) && ['hawkishHold', 'surpriseHike', 'hawkish'].includes(record.outcome));
-    if (hawkish && index !== excludeIndex && tenorQuestion(history, index)) candidates.push(() => tenorQuestion(history, index));
-    const premium = (record.outcome === 'inLine' && (record.kind === 'cpi' || record.kind === 'payrolls'))
-      || (record.kind === 'fomc' && record.outcome === 'dovishHold');
-    if (premium && record.move.volPts < 0) {
-      const known = record.kind === 'fomc' ? 'decision' : 'number';
-      candidates.push(() => textQuestion(rng, `Why did implied vol fall after ${EVENT_NAMES[record.kind]}?`,
-        `The event premium came out once the ${known} was known`,
-        ['Your calls lost value to theta', 'Your index hedge trades pushed it down', 'The Fed sold options'],
-        `Before a scheduled event, options carry extra implied vol for the risk of a big move. Once the ${known} was out, `
-          + `that premium came out and ATM vol fell ${Math.abs(record.move.volPts).toFixed(1)} points. Theta and hedge `
-          + 'trades don\'t change implied vol.'));
-    }
-  });
-  if (history.cdxBoughtOnDowngrade) {
-    candidates.push(() => textQuestion(rng, 'You bought CDX IG protection after the Northwind downgrade. What does it protect you against?',
-      'Market-wide credit spread moves, not Northwind\'s own news',
-      ['A further Northwind downgrade', 'Rising Treasury yields', 'Only a default of the whole index'],
-      `CDX IG is an index of 125 investment-grade names. On the downgrade it moved about 1 bp while Northwind's spread `
-        + `moved ${downgradeSpread} bp: it hedges the market's credit moves (the CS01), not one issuer's own news, `
-        + 'and it was bought after the jump, so it could never have offset that loss.'));
-  }
-  return candidates.length > 0 ? pickOne(rng, candidates)() : downgradeQuestion(rng, 0, downgradeSpread);
-}
-
 /**
  * The end-of-day quiz from the player's own numbers (section 10): one question from each family A, B, C.
  * @param {object} state  after the close (index 8)
@@ -1184,11 +897,14 @@ function familyC(rng, state, excludeIndex) {
  */
 export function buildQuiz(state) {
   if (state.index < FINAL_EXAM.events) throw new RangeError('buildQuiz: only after the close');
-  const rng = createRng(privateOf(state.day).quizSeed);
-  const a = familyA(rng, state);
-  const b = familyB(state);
-  const c = familyC(rng, state, b.eventIndex ?? -1);
-  return deepFreeze([a, b, c].map(({ question, choices, answer, explanation }) => ({ question, choices, answer, explanation })));
+  const { terms, market, history, attribution } = state;
+  const open = terms.openMarket;
+  const greeks = bsGreeks(callSpec(terms, open), callMarket(terms, open));
+  const dayMove = {};
+  for (const tenor of TENOR_KEYS) dayMove[tenor] = market.curve[tenor] - open.curve[tenor];
+  return deepFreeze(questionsFor(createRng(privateOf(state.day).quizSeed), {
+    history, attribution, breakEven: Math.sqrt((2 * Math.abs(greeks.theta)) / Math.abs(greeks.gamma)), dayMove,
+  }));
 }
 
 /** Letter grade for a score 0–9999 (FINAL_EXAM.gradeCutoffs). */

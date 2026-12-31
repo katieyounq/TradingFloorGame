@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } from '../src/game/rateShock.js';
-import { bondPrice, modifiedDuration, convexity, dv01, shockPnl } from '../src/engine/bonds.js';
+import { modifiedDuration, convexity, dv01, shockPnl } from '../src/engine/bonds.js';
 import { assertClose } from './helpers.js';
 
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 6007 + 11);

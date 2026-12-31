@@ -519,7 +519,8 @@ test('section 8: grading = utility formula from the feedback numbers; best ties,
             stress: penalty(r.feedback) - penalty(bf),
           };
           const dominant = ['breach', 'cost', 'stress'].reduce((x, y) => (gaps[y] > gaps[x] ? y : x));
-          const pattern = { breach: /leaves the book over its/, cost: /worse than the best choice/, stress: /worst case/ }[dominant];
+          const costPattern = r.id === 'decline' ? /^(OK|Poor): it forgoes \$3,125 of client edge/ : /worse than the best choice/;
+          const pattern = { breach: /leaves the book over its/, cost: costPattern, stress: /worst case/ }[dominant];
           assert.match(r.feedback.reason, pattern, `${dominant} ${JSON.stringify(gaps)}`);
         }
       });
@@ -802,14 +803,19 @@ test('feedback.reason explains the grade: dominant term, and what the best choic
       for (const r of results) {
         const { reason, quality } = r.feedback;
         const body = reason.replace(/^Trades nothing here, so it counts as holding\. /, '');
-        if (quality === 'best') assert.match(body, /^Best: /);
+        if (quality === 'best') {
+          assert.match(body, /^Best: /);
+          // Every best reason states the stress change, also when the best choice still breaches.
+          assert.match(body, /worst case/, reason);
+        }
         else {
           assert.match(body, quality === 'ok' ? /^OK: / : /^Poor: /);
           assert.ok(reason.includes(`the best choice, "${bestLabel}"`), reason);
           assert.match(body, /limit|bid\/ask|client edge|costs nothing|worst case/);
         }
         if (r.id === 'decline') {
-          assert.match(reason, /forgoes \$3,125 of client edge/);
+          assert.match(reason, /forgoes \$3,125 of client edge|\$3,125 of client edge, which declining forgoes/);
+          assert.equal(reason.split('$3,125').length - 1, 1, `client edge named once: ${reason}`);
           if (quality !== 'best') declines += 1;
         }
       }
@@ -926,22 +932,65 @@ test('reasons name the worst scenario before and after; unchanged stress reads "
 
 test('fixed clauses: "DV01-flat is not curve-flat" and "your delta was offsetting the worst case"', () => {
   let curve = 0;
+  let treasuryNamed = 0;
   let delta = 0;
-  for (const p of randomPlays) {
+  let squareUps = 0;
+  // Extra random days so the client's 5y Treasuries are sometimes the larger 5y long when the Fed decides.
+  const plays = [...randomPlays, ...Array.from({ length: 150 }, (_, i) => play(50000 + i, POLICIES.random))];
+  for (const p of plays) {
     for (const s of p.steps) {
       if (s.before.stoppedOut) continue;
       for (const r of tryAll(s.before, s.view)) {
         const { reason, stressAfter, stressBefore } = r.feedback;
-        const curveClause = /DV01-flat is not curve-flat: long the 5y corporate, short the 10y/.test(reason);
-        assert.equal(curveClause, r.id === 'goFlat' && s.view.phase === 'pre' && s.before.positions.corp > 0, reason);
-        if (curveClause) curve += 1;
+        const before = s.before.positions;
+        const after = r.state.positions;   // equal to the positions right after the trade unless stopped out
+        if (r.state.stoppedOut) continue;
+        const curveMatch = /DV01-flat is not curve-flat: long (the 5y corporate|the client's 5y Treasuries), short the 10y/.exec(reason);
+        const tradesSomething = !s.view.choices.find((c) => c.id === r.id).label.endsWith(' (nothing to trade)');
+        // After going DV01-flat the 10y offsets the 5y holdings, so the note is true only when the 10y ends short.
+        const expected = r.id === 'goFlat' && tradesSomething && s.view.phase === 'pre' && after.ust10 < 0
+          && Math.max(before.corp, before.ust5) > 0;
+        assert.equal(Boolean(curveMatch), expected, reason);
+        if (curveMatch) {
+          curve += 1;
+          assert.equal(curveMatch[1], before.corp >= before.ust5 ? 'the 5y corporate' : 'the client\'s 5y Treasuries', reason);
+          if (before.ust5 > before.corp) treasuryNamed += 1;
+        }
         const deltaClause = /your delta was offsetting the worst case/.test(reason);
-        assert.equal(deltaClause, r.id === 'rehedge' && stressAfter > stressBefore + 0.5, reason);
+        const onlyIndex = Object.keys(after).every((leg) => leg === 'index' || after[leg] === before[leg]);
+        const rehedged = r.id === 'rehedge' || (r.id === 'squareUp' && s.view.phase === 'post' && onlyIndex);
+        assert.equal(deltaClause, rehedged && stressAfter > stressBefore + 0.5, reason);
         if (deltaClause) delta += 1;
+        if (deltaClause && r.id === 'squareUp') squareUps += 1;
       }
     }
   }
-  assert.ok(curve > 50 && delta > 10, `${curve} ${delta}`);
+  assert.ok(curve > 50 && treasuryNamed > 0 && delta > 10 && squareUps > 0, `${curve} ${treasuryNamed} ${delta} ${squareUps}`);
+});
+
+test('labels: "1 index unit" is singular; cut-half says when the $1mm minimum overshoots flat', () => {
+  let singular = 0;
+  let trims = 0;
+  for (const p of randomPlays) {
+    for (const s of p.steps) {
+      if (s.before.stoppedOut) continue;
+      const dv01 = markBook(s.before).dv01;
+      for (const c of s.view.choices) {
+        assert.doesNotMatch(c.label, /\b1 index units\b/);
+        if (/\b1 index unit\b/.test(c.label)) singular += 1;
+        if (c.id !== 'cutHalf' || c.label.endsWith('(nothing to trade)')) continue;
+        const r = decide(s.before, c.id);
+        if (r.state.stoppedOut) continue;
+        const tenYearDv01 = riskOf(p.day, s.before.market, s.before.positions).d.ust10;
+        const traded = r.state.positions.ust10 - s.before.positions.ust10;
+        const overshoots = Math.abs(dv01 + traded * tenYearDv01) > Math.abs(dv01);
+        assert.equal(c.label.startsWith('Trim DV01 (smallest trade, overshoots flat): '), overshoots, c.label);
+        assert.equal(c.label.startsWith('Cut DV01 by half: '), !overshoots, c.label);
+        if (overshoots) trims += 1;
+      }
+    }
+  }
+  assert.ok(singular > 10 && trims > 5, `${singular} ${trims}`);
 });
 
 test('labels say "(nothing to trade)" exactly when a choice trades nothing', () => {

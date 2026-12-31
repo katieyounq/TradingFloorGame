@@ -15,6 +15,7 @@ import { statItem, toneOf } from '../ui/stats.js';
 import { dataTable } from '../ui/table.js';
 import { bookDashboard } from '../ui/bookDashboard.js';
 import { getStorage } from '../ui/storage.js';
+import { play } from '../ui/sound.js';
 import { newSeed, liveRegion, bindKeys, markPick, saveNote } from './shared.js';
 import {
   formatDollars, formatSignedDollars, formatPercent, formatPercentTenth, formatScore, formatYieldBp, formatSpread,
@@ -37,6 +38,8 @@ const LIMIT_NAMES = {
 const TENORS = [2, 5, 10, 30];
 
 const toDesks = (nav) => nav.go('desks');
+/** Tones (if sound is on): right or wrong for a graded decision; none for OK or not scored. */
+const GRADE_CUES = { best: 'correct', poor: 'wrong' };
 
 /* ---------- Small formatting helpers (text only) ---------- */
 
@@ -124,16 +127,16 @@ function briefScreen(nav) {
     backButton(() => toDesks(nav)),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Final exam · 08:00 New York' }),
-      heading(2, 'Morning brief'),
+      heading(1, 'Morning brief'),
     ]),
     el('p', { className: 'callout', text: day.morningNote }),
     el('p', { className: 'lead', text: template }),
     marketStats(day.market),
     bookTable(day.book, day.market),
     dash,
-    el('h3', { text: 'Your limits' }),
+    el('h2', { text: 'Your limits' }),
     limitsList(day),
-    el('h3', { text: 'How you are judged' }),
+    el('h2', { text: 'How you are judged' }),
     el('ul', { className: 'lesson__points' }, [
       el('li', { text: 'Each decision is graded best, OK or poor on the information you had when you made it, '
         + 'never on what the market did next: luck doesn\'t change a decision\'s grade.' }),
@@ -223,6 +226,8 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
       reason: feedback.reason, breaches: feedback.breachesAfter,
     }];
     const stoppedByNumber = markAfterMove.stoppedOut && !mark.stoppedOut;
+    if (stoppedByNumber) play('alert');
+    else if (GRADE_CUES[grade]) play(GRADE_CUES[grade]);
     const carry = {
       day, state: next, log: newLog, lastPnl: markAfterMove.pnl, wasStopped: markAfterMove.stoppedOut,
     };
@@ -243,7 +248,7 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
         statItem({ label: 'Limits breached after your trade', value: breaches,
           tone: breaches === 'none' ? 'gain' : 'loss' }),
       ]),
-      pre ? el('h3', { text: 'The number is out' }) : null,
+      pre ? el('h2', { text: 'The number is out' }) : null,
       pre ? el('dl', { className: 'stats' }, [
         ...moveItems(move),
         statItem({ label: 'Your P&L: before the number → after',
@@ -268,11 +273,12 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
   });
 
   const stoppedNow = mark.stoppedOut && !wasStopped;
+  if (stoppedNow) play('alert');
   return el('section', { className: 'screen' }, [
     backButton(() => toDesks(nav)),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: `${view.time} New York · Event ${view.index + 1} of ${EVENTS}` }),
-      heading(2, view.headline),
+      heading(1, view.headline),
       el('p', { className: pre ? 'tag tag--pre' : 'tag tag--post',
         text: pre ? 'Scheduled: decide before the number' : 'Just hit the tape: the market has moved' }),
     ]),
@@ -285,7 +291,7 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
       tone: toneOf(mark.pnl),
     })]),
     dash,
-    el('h3', { text: 'Your move' }),
+    el('h2', { text: 'Your move' }),
     el('div', { className: 'choices choices--exam' }, buttons.map((b) => b.node)),
     feedbackSlot,
     live,
@@ -370,10 +376,11 @@ function closeScreen(nav, { day, state, log, wasStopped = false }) {
   const {
     pnlByDesk, peakLimitUse, optionPnlByGreek, costs, breachedDecisions: breached,
   } = examResult(state, quiz.map(() => null));
+  if (mark.stoppedOut && !wasStopped) play('alert');
   return el('section', { className: 'screen' }, [
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Final exam · 16:00 close' }),
-      heading(2, `End-of-day report: ${formatSignedDollars(mark.pnl)}`),
+      heading(1, `End-of-day report: ${formatSignedDollars(mark.pnl)}`),
     ]),
     mark.stoppedOut && !wasStopped ? stopBanner(STOP_TEXT) : null,
     mark.stoppedOut && wasStopped ? stopBanner('You were stopped out today: the book was flattened at the stop.')
@@ -415,6 +422,7 @@ function quizScreen(nav, { day, state, log, quiz, answers }) {
     if (done) return;
     done = true;
     const correct = k === question.answer;
+    play(correct ? 'correct' : 'wrong');
     buttons.forEach((b, i) => markPick({
       node: b.node, tags: b.tags, isBest: i === question.answer, isPick: i === k, bestLabel: 'Answer',
     }));
@@ -445,7 +453,7 @@ function quizScreen(nav, { day, state, log, quiz, answers }) {
   return el('section', { className: 'screen' }, [
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: `Closing quiz · question ${index + 1} of ${quiz.length}` }),
-      heading(2, question.question),
+      heading(1, question.question),
     ]),
     el('div', { className: 'choices choices--exam' }, buttons.map((b) => b.node)),
     reveal,
@@ -472,7 +480,11 @@ function componentRows(result, quizLength) {
 function debriefLines(result, log) {
   const lines = [];
   const poor = log.filter((e) => e.quality === 'poor');
-  if (poor.length) lines.push(`Your first poor call, at ${poor[0].time}: ${poor[0].reason}`);
+  if (poor.length) {
+    // The reason opens with its grade ("Poor: it …"); the sentence already says so, so drop it and capitalise.
+    const reason = poor[0].reason.replace(/^Poor: /, '');
+    lines.push(`Your first poor call was at ${poor[0].time}. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}`);
+  }
   else lines.push('No poor decisions: you traded what the risk needed and no more.');
   if (result.stoppedOut) {
     lines.push('The stop took the book away. Cut risk before the scheduled numbers when a bad outcome could cost '
@@ -492,10 +504,11 @@ function resultScreen(nav, { log, state, quiz, answers }) {
   const storage = getStorage();
   const progress = recordExam(loadProgress(storage), result.score);
   const saved = saveProgress(storage, progress);
+  play('passed'); // the day is finished; the exam has no pass/fail, so every completed exam gets the same tone
   return el('section', { className: 'screen' }, [
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Final exam · Score' }),
-      heading(2, `${formatScore(result.score)} · Grade ${result.grade}`),
+      heading(1, `${formatScore(result.score)} · Grade ${result.grade}`),
       el('p', { className: 'verdict',
         text: `Out of 9,999. Grade A from ${formatScore(FINAL_EXAM.gradeCutoffs.A)}, B from `
           + `${formatScore(FINAL_EXAM.gradeCutoffs.B)}, C from ${formatScore(FINAL_EXAM.gradeCutoffs.C)}, D from `
@@ -513,7 +526,7 @@ function resultScreen(nav, { log, state, quiz, answers }) {
       statItem({ label: 'Your top scores', value: progress.examScores.map(formatScore).join(' · ') }),
     ]),
     el('div', { className: 'debrief' }, [
-      el('h3', { text: 'Debrief' }),
+      el('h2', { text: 'Debrief' }),
       ...debriefLines(result, log).map((text) => el('p', { text })),
     ]),
     saveNote(saved) ? el('p', { className: 'muted', text: saveNote(saved) }) : null,

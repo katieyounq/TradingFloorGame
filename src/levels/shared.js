@@ -8,6 +8,7 @@
 import { loadProgress, saveProgress, recordResult } from '../contracts.js';
 import { el, button } from '../ui/dom.js';
 import { getStorage } from '../ui/storage.js';
+import { play } from '../ui/sound.js';
 
 /**
  * A fresh seed for a new round: a random positive 31-bit integer from the browser's CSPRNG, so a round can't be
@@ -45,7 +46,8 @@ export function bindKeys(nav, handler) {
 /**
  * The per-question reveal: "✓ Correct" / "✗ Wrong" (or "✗ Time's up"), a why line, optional extra elements, and
  * the Next / See results button. Returns { children, next, verdict }: put `children` in the reveal container,
- * focus `next`, and use `verdict` (plain text) in the live announcement.
+ * focus `next`, and use `verdict` (plain text) in the live announcement. Plays the right or wrong tone (if sound
+ * is on).
  * labels: { right, wrong } replace "Correct" / "Wrong".
  */
 export function revealBlock({
@@ -55,6 +57,7 @@ export function revealBlock({
   let verdict = correct ? labels.right : labels.wrong;
   if (timedOut) verdict = 'Time\'s up';
   const next = button(isLast ? 'See results' : nextLabel, isLast ? onFinish : onNext, 'btn btn--primary btn--wide');
+  play(correct ? 'correct' : 'wrong');
   const children = [
     el('p', {
       className: correct ? 'reveal__verdict tone-gain' : 'reveal__verdict tone-loss',

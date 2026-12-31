@@ -13,6 +13,7 @@ import { createStepper } from '../ui/stepper.js';
 import { pnlChart } from '../ui/pnlChart.js';
 import { dataTable } from '../ui/table.js';
 import { newSeed, goToDesk, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
+import { play } from '../ui/sound.js';
 import {
   formatIndexLevel, formatIndexQuote, formatOptionPrice, formatYield, formatSigned, formatSignedDollars, formatDollars,
   formatUnits, formatDaysLeft, formatMoveBand, plural,
@@ -63,8 +64,9 @@ function roundScreen(nav) {
   const round = createHedgeRound(newSeed());
   const hedges = []; // hedges[i] = index units held after the decision at step i (UI state)
   let step = 0;
+  let breachSounded = false; // the limit-breach tone plays once, when the P&L first passes the limit
 
-  const title = heading(2, '');
+  const title = heading(1, '');
   const news = el('p', { className: 'callout news-flash', attrs: { role: 'alert' } });
   const status = el('div');
   const chartSlot = el('div', { className: 'chart-slot' });
@@ -120,6 +122,10 @@ function roundScreen(nav) {
     chartSlot.replaceChildren(pnlChart({
       values: outcome.pnlSeries, totalSteps: STEPS, stepsPerDay: HEDGE_OR_DIE.stepsPerDay, riskLimit: round.riskLimit,
     }));
+    if (outcome.breached && !breachSounded) {
+      breachSounded = true;
+      play('alert');
+    }
     suggestion.textContent = `Suggested hedge (zero delta): ${formatUnits(info.suggestedHedge)}. You hold `
       + `${formatUnits(held())}.`;
     hedge.set(held());
@@ -279,7 +285,7 @@ function resultsScreen(nav, { round, hedges }) {
     actions: resultActions(nav, {
       level: LEVEL,
       deskId: DESK,
-      retryScreen: 'hedgeOrDie.round',
+      retryScreen: HEDGE_OR_DIE_LEVEL.retryScreen,
       passed: result.passed,
       next: { label: 'Back to desks', go: () => nav.go('desks') },
     }),
@@ -290,6 +296,7 @@ function resultsScreen(nav, { round, hedges }) {
 export const HEDGE_OR_DIE_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'hedgeOrDie.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'hedgeOrDie.round': roundScreen,
     'hedgeOrDie.results': resultsScreen,

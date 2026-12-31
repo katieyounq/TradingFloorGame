@@ -182,7 +182,7 @@ function roundScreen(nav) {
 
   const scoreBar = createScoreBar(questions.length, 'Chart');
   const countdown = createCountdown(PAYOFF_PUZZLE.secondsPerQuestion);
-  const title = heading(2, '');
+  const title = heading(1, '');
   const prompt = el('p', { className: 'question__move', attrs: { id: 'pp-prompt' } });
   title.setAttribute('aria-describedby', 'pp-prompt');
   const chartSlot = el('div', { className: 'chart-slot' });
@@ -326,7 +326,7 @@ function resultsScreen(nav, { outcomes }) {
     ],
     note: saveNote(saved),
     actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: 'payoffPuzzle.round', passed: summary.passed,
+      level: LEVEL, deskId: DESK, retryScreen: PAYOFF_PUZZLE_LEVEL.retryScreen, passed: summary.passed,
     }),
   });
 }
@@ -335,6 +335,7 @@ function resultsScreen(nav, { outcomes }) {
 export const PAYOFF_PUZZLE_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'payoffPuzzle.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'payoffPuzzle.round': roundScreen,
     'payoffPuzzle.results': resultsScreen,

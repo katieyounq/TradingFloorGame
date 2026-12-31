@@ -110,7 +110,7 @@ export function payoffChart({ mode, spots, values, strikes, xLabel, breakevens =
   });
 
   const points = spots.map((spot, i) => `${x(spot)},${y(values[i])}`).join(' ');
-  root.append(svg('polyline', { class: 'payoff-chart__line', points }));
+  root.append(svg('polyline', { class: 'payoff-chart__line', points, pathLength: 1 }));
 
   // Breakevens: ringed dots on the zero line with their level just below it.
   breakevens.forEach((level) => {

@@ -69,7 +69,7 @@ function roundScreen(nav) {
 
   const scoreBar = createScoreBar(questions.length);
   const countdown = createCountdown(PRICE_CHECK.secondsPerQuestion);
-  const title = heading(2, '');
+  const title = heading(1, '');
   const move = el('p', { className: 'question__move', attrs: { id: 'question-move' } });
   title.setAttribute('aria-describedby', 'question-move');
   const live = liveRegion();
@@ -293,7 +293,7 @@ function resultsScreen(nav, { outcomes }) {
   const biggest = outcomes.reduce((a, b) => (Math.abs(b.result.pnl) > Math.abs(a.result.pnl) ? b : a));
   const best = progress.best[LEVEL];
   const actions = resultActions(nav, {
-    level: LEVEL, deskId: DESK, retryScreen: 'priceCheck.round', passed: summary.passed,
+    level: LEVEL, deskId: DESK, retryScreen: PRICE_CHECK_LEVEL.retryScreen, passed: summary.passed,
   });
 
   return resultsCard({
@@ -326,6 +326,7 @@ function resultsScreen(nav, { outcomes }) {
 export const PRICE_CHECK_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'priceCheck.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'priceCheck.round': roundScreen,
     'priceCheck.results': resultsScreen,

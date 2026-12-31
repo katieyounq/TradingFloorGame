@@ -69,7 +69,7 @@ function roundScreen(nav) {
   let answering = false;
 
   const scoreBar = createScoreBar(episodes.length, 'Date');
-  const title = heading(2, '');
+  const title = heading(1, '');
   const context = el('p', { className: 'callout', attrs: { id: 'ct-context' } });
   title.setAttribute('aria-describedby', 'ct-context');
   const chartSlot = el('div', { className: 'chart-slot' });
@@ -262,7 +262,7 @@ function resultsScreen(nav, { outcomes }) {
     actions: resultActions(nav, {
       level: LEVEL,
       deskId: DESK,
-      retryScreen: 'curveTrader.round',
+      retryScreen: CURVE_TRADER_LEVEL.retryScreen,
       passed: summary.passed,
       next: { label: 'Go to options desk', go: () => nav.go('desks') },
     }),
@@ -273,6 +273,7 @@ function resultsScreen(nav, { outcomes }) {
 export const CURVE_TRADER_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'curveTrader.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'curveTrader.round': roundScreen,
     'curveTrader.results': resultsScreen,

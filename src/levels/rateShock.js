@@ -12,6 +12,7 @@ import { statItem } from '../ui/stats.js';
 import { createRiskMeter } from '../ui/riskMeter.js';
 import { dataTable } from '../ui/table.js';
 import { newSeed, goToDesk, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
+import { play } from '../ui/sound.js';
 import {
   formatYield, formatBp, formatSignedDollars, formatDollars, formatFace, formatYears, formatTenor,
 } from '../ui/format.js';
@@ -111,9 +112,12 @@ function buildScreen(nav) {
   }, 'btn btn--primary btn--wide');
   run.setAttribute('aria-describedby', 'rs-hint');
   const live = liveRegion();
+  let overLimit = false;
 
   function refresh(announce) {
     const stats = portfolioStats(round, allocation);
+    if (!stats.withinDv01Limit && !overLimit) play('alert'); // the limit-breach tone, as DV01 crosses the limit
+    overLimit = !stats.withinDv01Limit;
     rows.forEach((row) => row.stepper.refresh());
     allocated.textContent = `${mmText(stats.totalMm)} of ${mmText(RATE_SHOCK.budgetMm)}`;
     yieldValue.textContent = `${yieldText(stats.yield)} ${stats.meetsYieldTarget ? '✓' : '✗'} `
@@ -144,7 +148,7 @@ function buildScreen(nav) {
     backButton(() => goToDesk(nav, DESK)),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Level 3 · Rate Shock' }),
-      heading(2, `Build a ${mmText(RATE_SHOCK.budgetMm)} portfolio`),
+      heading(1, `Build a ${mmText(RATE_SHOCK.budgetMm)} portfolio`),
       el('p', {
         className: 'muted',
         text: `Yield target ${formatYield(round.yieldTarget)} · DV01 limit ${perBp(round.dv01Limit)} · `
@@ -281,7 +285,7 @@ function resultsScreen(nav, { round, allocation }) {
     debrief: debriefLines(round, evaluation),
     note: saveNote(saved),
     actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: 'rateShock.build', passed: evaluation.passed,
+      level: LEVEL, deskId: DESK, retryScreen: RATE_SHOCK_LEVEL.retryScreen, passed: evaluation.passed,
     }),
   });
 }
@@ -290,6 +294,7 @@ function resultsScreen(nav, { round, allocation }) {
 export const RATE_SHOCK_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'rateShock.build', // starts a fresh round: the results and error screens' Retry
   screens: {
     'rateShock.build': buildScreen,
     'rateShock.results': resultsScreen,

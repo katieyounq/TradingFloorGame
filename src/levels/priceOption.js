@@ -100,7 +100,7 @@ function roundScreen(nav) {
   let index = 0;
 
   const scoreBar = createScoreBar(quotes.length, 'Quote', 'Traded');
-  const title = heading(2, '');
+  const title = heading(1, '');
   const facts = el('div');
   const ticketSlot = el('div');
   const reveal = el('div', { className: 'reveal' });
@@ -261,7 +261,7 @@ function resultsScreen(nav, { outcomes }) {
     debrief: debriefLines(outcomes),
     note: saveNote(saved),
     actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: 'priceOption.round', passed: summary.passed,
+      level: LEVEL, deskId: DESK, retryScreen: PRICE_OPTION_LEVEL.retryScreen, passed: summary.passed,
     }),
   });
 }
@@ -270,6 +270,7 @@ function resultsScreen(nav, { outcomes }) {
 export const PRICE_OPTION_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'priceOption.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'priceOption.round': roundScreen,
     'priceOption.results': resultsScreen,

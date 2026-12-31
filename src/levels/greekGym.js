@@ -9,7 +9,6 @@ import { el, button, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
-import { statItem } from '../ui/stats.js';
 import { createStepper } from '../ui/stepper.js';
 import { createGreeksDashboard } from '../ui/greeksDashboard.js';
 import { dataTable } from '../ui/table.js';
@@ -74,7 +73,7 @@ function roundScreen(nav) {
   let trading = false;
 
   const scoreBar = createScoreBar(GREEK_GYM.steps, 'Day', 'In band');
-  const title = heading(2, '');
+  const title = heading(1, '');
   const indexLine = el('p', { className: 'question__move' });
   const dashboard = createGreeksDashboard({
     greeks: GREEKS, targets: round.targets, bands: round.bands, caption: 'Your Greeks now',
@@ -242,7 +241,7 @@ function resultsScreen(nav, { round, outcomes }) {
     debrief: debriefLines(outcomes),
     note: saveNote(saved),
     actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: 'greekGym.round', passed: summary.passed,
+      level: LEVEL, deskId: DESK, retryScreen: GREEK_GYM_LEVEL.retryScreen, passed: summary.passed,
     }),
   });
 }
@@ -251,6 +250,7 @@ function resultsScreen(nav, { round, outcomes }) {
 export const GREEK_GYM_LEVEL = {
   number: LEVEL,
   start: lessonScreen,
+  retryScreen: 'greekGym.round', // starts a fresh round: the results and error screens' Retry
   screens: {
     'greekGym.round': roundScreen,
     'greekGym.results': resultsScreen,

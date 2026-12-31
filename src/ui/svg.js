@@ -3,7 +3,7 @@
  * and round axis ticks. Chart geometry only; no finance values are computed here.
  */
 
-export const SVG_NS = 'http://www.w3.org/2000/svg';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** svg('line', { x1: 0, ... }, 'optional text') -> SVG element. Attribute values are set as strings. */
 export function svg(tag, attrs = {}, text) {

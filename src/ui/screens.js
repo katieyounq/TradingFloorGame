@@ -5,7 +5,7 @@
 import { loadProgress, isDeskUnlocked } from '../contracts.js';
 import { el, button, backButton, heading } from './dom.js';
 import { getStorage } from './storage.js';
-import { DESKS, EXAM, levelsForDesk } from '../levels/catalog.js';
+import { DESKS, EXAM, LEVELS, levelsForDesk } from '../levels/catalog.js';
 import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
 import { YIELD_HUNTER_LEVEL } from '../levels/yieldHunter.js';
 import { RATE_SHOCK_LEVEL } from '../levels/rateShock.js';
@@ -70,7 +70,7 @@ function deskSelectScreen(nav) {
     backButton(() => nav.go('start')),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Choose your desk' }),
-      heading(2, 'Desk select'),
+      heading(1, 'Desk select'),
     ]),
     el('ul', { className: 'card-list card-list--two' }, DESKS.map((desk) => el('li', {}, [card(desk)]))),
     examCard(nav, progress),
@@ -114,7 +114,7 @@ function levelListScreen(nav, { deskId }) {
     backButton(() => nav.go('desks')),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: desk.levelRange }),
-      heading(2, desk.name),
+      heading(1, desk.name),
     ]),
     el('ul', { className: 'card-list' }, levelsForDesk(deskId).map((level) => el('li', {}, [card(level)]))),
   ]);
@@ -123,6 +123,34 @@ function levelListScreen(nav, { deskId }) {
 /** Opens a level's first screen (its lesson card). */
 function levelScreen(nav, { levelNumber }) {
   return PLAYABLE[levelNumber].start(nav);
+}
+
+/** Level entry by screen name, for every level's own screens (round and results). */
+const LEVEL_BY_SCREEN = Object.fromEntries(PLAYABLE_LEVELS.flatMap(
+  (level) => Object.keys(level.screens).map((name) => [name, level]),
+));
+
+/**
+ * Where the error screen's buttons lead when building or playing `name` failed: { retry: { name, params },
+ * back: { name, params, label } }. A level retries its round with a fresh seed (or its lesson) and goes back to its
+ * desk's levels; the exam starts a new day and goes back to the desks; menus retry themselves.
+ */
+export function recoveryFor(name, params) {
+  const level = name === 'level' ? PLAYABLE[params.levelNumber] : LEVEL_BY_SCREEN[name];
+  if (level) {
+    const { desk } = LEVELS.find((entry) => entry.number === level.number);
+    return {
+      retry: name === 'level' ? { name, params } : { name: level.retryScreen, params: {} },
+      back: { name: 'levels', params: { deskId: desk }, label: 'Back to levels' },
+    };
+  }
+  if (name in FINAL_EXAM_SCREENS) {
+    return {
+      retry: { name: 'exam.brief', params: {} },
+      back: { name: 'desks', params: {}, label: 'Back to desks' },
+    };
+  }
+  return { retry: { name, params }, back: { name: 'start', params: {}, label: 'Back to start' } };
 }
 
 export const SCREENS = {
