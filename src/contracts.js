@@ -363,7 +363,10 @@
  *   buildQuiz(state) -> [{ question, choices: [4 strings], answer: index, explanation }]   // after the close only
  *   examResult(state, quizAnswers: index[]) -> { pnl, decisionPoints, breachedDecisions, stoppedOut, components:
  *     { D, R, P, Q }, score (0–9999), grade, pnlByDesk: { rates, credit, options }, peakLimitUse: { dv01, cs01,
- *     delta, vega } }   // pnlByDesk sums to pnl; peakLimitUse = max |exposure| / limit over the day's marks
+ *     delta, vega }, optionPnlByGreek: { delta, gamma, theta, vega, other }, costs, quizCorrect, maxDecisionPoints }
+ *     pnlByDesk sums to pnl; peakLimitUse = max |exposure| / limit over the day's marks; optionPnlByGreek sums to
+ *     the options desk P&L before bid/ask; costs = total bid/ask paid (positive; client edge excluded). There is no
+ *     pass/fail: the grade is the result.
  *   All functions are pure (return new state objects); deterministic per seed and player choices.
  *
  * src/game/progress.js (addition)
