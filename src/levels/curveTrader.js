@@ -167,6 +167,7 @@ function roundScreen(nav) {
           text: `P&L ≈ ${formatDollars(CURVE_TRADER.dv01Dollars)} × change in 2s10s (DV01 approximation; `
             + 'convexity ignored).',
         }),
+        el('p', { className: 'callout', text: `What happened next: ${episode.outcome}` }),
       ],
     });
     reveal.replaceChildren(...block.children);

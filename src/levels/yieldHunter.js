@@ -17,7 +17,9 @@ import { statItem } from '../ui/stats.js';
 import {
   newSeed, goToDesk, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
-import { formatYield, formatCoupon, formatPrice, formatSpread, plural } from '../ui/format.js';
+import {
+  formatYield, formatCoupon, formatPrice, formatSpread, formatPercentTenth, plural,
+} from '../ui/format.js';
 
 const LEVEL = 2;
 const DESK = 'bonds';
@@ -45,6 +47,24 @@ function widestIndex(bonds) {
 }
 
 const isTreasury = (bond) => bond.rating === 'UST';
+
+/** "Break-even default rate ≈ 2.5% a year (spread ÷ 60% loss if default)", from the engine's value. */
+function breakEvenText(bond) {
+  return `Break-even default rate ≈ ${formatPercentTenth(bond.breakEvenDefaultRate)} a year `
+    + '(spread ÷ 60% loss if default)';
+}
+
+/** Reveal line for a credit question: the break-even default rate of its widest-spread bond. */
+function breakEvenLine(question) {
+  if (question.kind !== 'credit') return null;
+  const bond = question.bonds[widestIndex(question.bonds)];
+  if (!hasSpread(bond)) return null;
+  return el('p', {
+    className: 'muted',
+    text: `${bond.label}, spread ${formatSpread(bond.spreadBp)}: ${breakEvenText(bond)}. More defaults `
+      + 'than that and the extra yield doesn\'t pay.',
+  });
+}
 
 function priceText(bond) {
   const decimal = formatPrice(bond.price);
@@ -264,6 +284,7 @@ function roundScreen(nav) {
       correct: result.correct,
       timedOut: choice === null,
       why,
+      extra: [breakEvenLine(question)],
       isLast: index === questions.length - 1,
       nextLabel: 'Next question',
       onNext: () => {
@@ -338,7 +359,8 @@ function creditLine(outcomes) {
   if (corporates.length === 0) return '';
   const widest = corporates[widestIndex(corporates)];
   return `Spreads ran up to ${formatSpread(widest.spreadBp)} (${widest.rating}). Extra yield is pay for default `
-    + 'risk, not a free lunch: if the issuer defaults, you lose far more than the spread earned.';
+    + 'risk, not a free lunch: if the issuer defaults, you lose far more than the spread earned. '
+    + `${breakEvenText(widest)}.`;
 }
 
 function resultsScreen(nav, { outcomes }) {

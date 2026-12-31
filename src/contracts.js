@@ -181,11 +181,13 @@
  * ---------------------------------------------------------------------------------------------------------------
  * Bond desk details:
  *   Rate Shock scenarios become shapes: scenarios: [{ id, label, shiftsBp: { 0.25, 2, 5, 10, 30 } }] —
- *     'bearSteepener' (3m +5, 2y +10, 5y +30, 10y +50, 30y +60), parallel +50, parallel −50, stress parallel
- *     +100..+150. Each instrument is shocked by the shift at its own tenor. evaluateRateShock scenario rows carry
+ *     'bearSteepener' (3m 0, 2y +5, 5y +50, 10y +65, 30y +60 — modelled on Feb–Mar 2021), parallel +50, parallel −50,
+ *     stress parallel +100..+150. Each instrument is shocked by the shift at its own tenor. evaluateRateShock scenario rows carry
  *     { id, label, shiftsBp, durationEst, convexityEst, fullReprice, withinLimit }.
  *     portfolioStats also returns dv01ByTenor: { cash, 2, 5, 10, 30 } ($ per bp).
- *     Calibration: the loss limit alone decides some rounds; no fixed allocation passes in more than ~60% of rounds.
+ *     Calibration (limits: dv01Limit $3,500–6,000, lossLimit 40×, target share 0.75), tested over 300 seeds:
+ *     no fixed allocation passes in > 60% of rounds; in >= 25% of rounds some allocation meeting the target and DV01
+ *     limit passes +50 but fails the steepener; all-cash never passes; every round has >= 1 passing allocation.
  *   EPISODES gain outcome: one factual line on what happened next (shown only after the trade).
  *   Yield Hunter 'credit' bonds gain breakEvenDefaultRate = spread / 0.6 (decimal per year; null for UST and
  *     'sameIssuer' bonds): the annual default rate at which a 60% loss-given-default wipes out the spread.
@@ -200,10 +202,14 @@
  *   bsGreeks(option, market) -> { delta, gamma, theta, vega }
  *     delta per option (∂V/∂S), gamma per 1 index point, theta per calendar day (annual / 365),
  *     vega per 1 vol point (∂V/∂σ / 100). Tests: put-call parity C − P = S·e^(−qT) − K·e^(−rT); every Greek vs
- *     finite differences; textbook values (e.g. Hull's S 42, K 40, r 10%, σ 20%, T 0.5: call 4.76, put 0.81).
+ *     finite differences; reference values: Hull S 42, K 40, r 10%, σ 20%, T 0.5 -> call 4.7594, put 0.8086;
+ *     Hull S 49, K 50, r 5%, σ 20%, T 0.3846 -> delta 0.5216, gamma 0.06555, vega 0.1211, theta −0.0118/day;
+ *     S 100, K 100, r 5%, q 2%, σ 20%, T 1 -> call 9.2270, put 6.3301, delta 0.5869, gamma 0.018951, vega 0.3790,
+ *     theta −0.0139/day.
  *   Leg = { kind: 'call' | 'put' | 'index', strike?, qty (signed: + long, − short), premium? (points per unit) }
  *   payoffAt(legs, spotAtExpiry) -> points (ignores premiums);  profitAt(legs, spotAtExpiry) -> payoff − Σ qty·premium
- *   skewVol({ atmVol, skew, spot, strike }) -> max(0.05, atmVol − skew · ln(strike / spot))   // put skew, skew > 0
+ *   skewVol({ atmVol, skew, spot, strike }) -> max(atmVol − 0.04, atmVol − skew · ln(strike / spot))
+ *     // put skew; realistic skew 0.3–0.8 (vol points per 1% moneyness)
  *
  * src/sim/index.js
  *   INDEX = { name: 'TFX 500', multiplier: 100 }   // $ per index point per option or index unit
@@ -215,7 +221,7 @@
  *   createPayoffRound(seed) -> Question[] = { mode: 'payoff' | 'profit', spots: number[], values: number[],
  *     strikes: number[], choices: [4 × { label, legs }], answer: index }
  *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points), computed with payoffAt or
- *     profitAt for the answer's legs. Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
+ *     profitAt for the answer's legs (profit-mode premiums from bsPrice, so they are realistic). Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
  *     spread, long/short straddle, long strangle. Both modes appear in every round; distractors are plausible
  *     (opposite side, call↔put, wrong strikes).
  *   checkPayoff(question, index | null) -> { correct, best }; payoffResult(results) -> { correct, total, passed }
@@ -223,42 +229,54 @@
  * src/game/priceOption.js (Level 6, market making)
  *   PRICE_OPTION: { quotes: 8, contracts: 10, passTradedShare: 0.6, tick: 0.05 }
  *   createQuoteRound(seed) -> Quote[] = { option, market, modelValue, uncertainty }
- *     market.vol = your model's vol (from skewVol); modelValue = bsPrice at that vol; the true value (hidden) uses a
- *     slightly different vol; uncertainty = typical |true − model| in points, shown to the player.
+ *     Options: 2–8 weeks, strikes 90–110% of spot in 5% steps, spot ~5,000, ATM vol 12–35% with skewVol (skew 0.3–0.8).
+ *     market.vol = model vol; true vol (hidden) = model vol + g, g ~ Normal(0, σgap) truncated at ±2.5σgap, σgap 1.0–2.5
+ *     vol points (higher for out-of-the-money and short-dated). uncertainty = vega (points per vol point) × σgap,
+ *     shown as "±1 s.d.".
  *   resolveQuote(quote, bid, ask) -> { customer: 'informed' | 'uninformed' | null, side: 'buys' | 'sells' | null,
  *     price, trueValue, edge, pnl }
- *     bid < ask, both > 0 and on the tick (RangeError otherwise). Uninformed flow arrives more often when the
- *     spread is tight relative to uncertainty; informed flow trades only when trueValue > ask (buys) or < bid
- *     (sells). edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
- *     Deterministic per quote. Calibrated: a spread of zero width loses on average; very wide spreads trade < 60%;
- *     a sensible spread (about ± uncertainty around modelValue) passes most rounds.
+ *     bid < ask, both > 0 and on the tick (RangeError otherwise). One customer per quote: informed with probability
+ *     0.25 (trades only if trueValue > ask -> buys, or trueValue < bid -> sells); otherwise uninformed, arriving with
+ *     probability exp(−0.35 · (h / uncertainty)²) where h = half-spread, buying or selling 50/50.
+ *     edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
+ *     Deterministic per quote. Expected pass rates (simulation): h/u 0 -> ~28%, 0.5–0.75 -> ~75%,
+ *     1.0 -> ~59%, 1.5 -> ~14%: the sensible half-spread is about ½–¾ of the uncertainty.
  *   quoteResult(results) -> { pnl, traded, total, tradedShare, passed }   // pnl > 0 && tradedShare >= 0.6
  *
  * src/game/greekGym.js (Level 7)
- *   GREEK_GYM: { steps: 12, passShare: 0.8 }
+ *   GREEK_GYM: { steps: 12, passSteps: 10 }
  *   createGreekGymRound(seed) -> Round = { market, path: number[] (spot per step, length steps + 1),
- *     instruments: [{ id, label, kind: 'index' | 'call' | 'put', strike?, years? }]   // index units (delta only),
- *                  a short-dated ATM option (gamma), a long-dated option (vega)
- *     startPosition: { [id]: qty }, bands: { delta: [lo, hi], gamma: [lo, hi], vega: [lo, hi] } }
- *   positionGreeks(round, position, step) -> { delta, gamma, vega, theta }   // option years shrink with step
- *   bandCheck(round, greeks) -> { delta, gamma, vega, all }   // booleans
- *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, share, passed }
- *     Calibrated: doing nothing fails; every step has a reachable in-band position.
+ *     instruments: [{ id, label, kind: 'index' | 'call' | 'put', strike?, days? }]   // index units (delta 1),
+ *                  a 21-day ATM option (gamma), a 180-day ATM option (vega)
+ *     startPosition: { [id]: qty }, targets: { delta: 0, gamma, vega }, bands: { delta: 6, gamma: 0.03, vega: 3000 } }
+ *     Spot ~5,000, vol 15–25%, r 4%, q 1.5%; each step = 1 calendar day; realised vol = implied. gamma target one
+ *     of −0.06 / 0 / +0.06, vega target one of −8,000 / 0 / +8,000 ($ per vol point). Start position out of all
+ *     three bands (e.g. short 40 of the 21-day option). Whole-unit quantities.
+ *   positionGreeks(round, position, step) -> { delta (index units), gamma (index units per point),
+ *     vega ($ per vol point), theta ($ per day) }   // option days shrink with step
+ *   bandCheck(round, greeks) -> { delta, gamma, vega, all }   // |greek − target| <= band
+ *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, passed }
+ *     The check for step i uses the position held through the move from step i to i + 1, with Greeks after the move
+ *     (so a static hedge drifts out). passed = inBandSteps >= passSteps. Calibrated: doing nothing fails; every step
+ *     has a reachable in-band position.
  *
  * src/game/hedgeOrDie.js (Level 8)
- *   HEDGE_OR_DIE: { days: 5, stepsPerDay: 6, contracts: 10, multiplier: 100 }
- *   createHedgeRound(seed) -> Round = { option (1–2 weeks to expiry), market (implied vol), path: number[]
- *     (length days·stepsPerDay + 1), impliedVol: number[] (per step; constant except possibly one shift),
- *     costPerUnit (index points per index unit traded), riskLimit ($, positive) }
- *     The player is short `contracts` options; the realised vol of the path differs from implied (hidden).
+ *   HEDGE_OR_DIE: { days: 5, stepsPerDay: 6, contracts: 10, multiplier: 100, costBudgetMultiple: 1.5 }
+ *   createHedgeRound(seed) -> Round = { option (ATM-ish, 7–14 calendar days to expiry), market (implied vol 15–25%),
+ *     path: number[] (length days·stepsPerDay + 1), impliedVol: number[] (per step; constant except an optional
+ *     single ±2–4 vol point shift mid-round), costPerUnit: 0.5 (index points per unit traded), riskLimit: 10000 }
+ *     The player is short `contracts` options; realised vol = implied + U(−3, +3) vol points (hidden). Option is
+ *     marked at implied vol at the end.
  *   hedgeOutcome(round, hedges: number[], uptoStep = last) -> { pnl, attribution: { delta, gamma, theta, vega,
  *     costs, residual }, worstPnl, breached, optionValue }
- *     hedges[i] = index units held after the decision at step i (i = 0..uptoStep). Attribution per step summed;
- *     delta + gamma + theta + vega + costs + residual = pnl exactly. breached = worstPnl < −riskLimit.
+ *     hedges[i] = index units held after the decision at step i. Attribution per step from Greeks at the start of
+ *     the step; residual closes the identity exactly (sum = pnl). breached = worstPnl < −riskLimit.
  *   benchmarkHedges(round) -> number[]   // delta-hedge once at the start of each day, hold until the next
- *   hedgeResult(round, hedges) -> { outcome, benchmark, passed }   // passed = !breached && pnl > benchmark.pnl
- *     Calibrated: no hedging usually breaches; hedging every step usually loses to the benchmark on costs; a
- *     sensible strategy can beat the benchmark in a fair share of rounds.
+ *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed }
+ *     costBudget = costBudgetMultiple × benchmark's costs on the same path (positive dollars);
+ *     passed = !breached && |outcome.attribution.costs| <= costBudget. Benchmark P&L is shown for information only.
+ *     Expected (simulation): re-hedge on |delta error| >= 1 unit passes ~80%; daily ~66%; hedge once ~46%;
+ *     every step almost always fails the cost budget.
  *
  * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current

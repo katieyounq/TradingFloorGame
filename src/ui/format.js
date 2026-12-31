@@ -88,3 +88,27 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
 export function formatDate(iso) {
   return dateFormat.format(new Date(`${iso}T00:00:00Z`));
 }
+
+const indexLevel = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** Index level or strike, thousands separated, up to 2 dp: 4000 -> "4,000", 4012.5 -> "4,012.5". */
+export function formatIndexLevel(level) {
+  return indexLevel.format(level);
+}
+
+/** Signed option value in index points, 2 dp: -12.5 -> "−12.50 pts", 0 -> "0.00 pts". */
+export function formatIndexPoints(points) {
+  const text = Math.abs(points).toFixed(2);
+  if (Number(text) === 0) return '0.00 pts';
+  return `${sign(points)}${text} pts`;
+}
+
+/** Rate with one decimal: 0.025 -> "2.5%". */
+export function formatPercentTenth(rate) {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
+/** Unsigned option premium in index points, 2 dp: 52.3 -> "52.30 pts". */
+export function formatPremium(points) {
+  return `${Math.abs(points).toFixed(2)} pts`;
+}

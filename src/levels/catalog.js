@@ -24,6 +24,10 @@ export const LEVELS = [
   { number: 2, desk: 'bonds', name: 'Yield Hunter', concept: 'Yield to maturity and credit spread' },
   { number: 3, desk: 'bonds', name: 'Rate Shock', concept: 'Duration, DV01 and convexity' },
   { number: 4, desk: 'bonds', name: 'Curve Trader', concept: 'The yield curve' },
+  { number: 5, desk: 'options', name: 'Payoff Puzzle', concept: 'Calls, puts and payoffs' },
+  { number: 6, desk: 'options', name: 'Price the Option', concept: 'Black-Scholes and market making' },
+  { number: 7, desk: 'options', name: 'Greek Gym', concept: 'Delta, gamma, theta and vega' },
+  { number: 8, desk: 'options', name: 'Hedge or Die', concept: 'Delta hedging' },
 ];
 
 /** Levels of one desk, in order. */

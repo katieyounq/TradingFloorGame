@@ -10,9 +10,12 @@ import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
 import { YIELD_HUNTER_LEVEL } from '../levels/yieldHunter.js';
 import { RATE_SHOCK_LEVEL } from '../levels/rateShock.js';
 import { CURVE_TRADER_LEVEL } from '../levels/curveTrader.js';
+import { PAYOFF_PUZZLE_LEVEL } from '../levels/payoffPuzzle.js';
 
 /** Levels with screens in this build, by level number. Others open the "Coming soon" placeholder. */
-const PLAYABLE_LEVELS = [PRICE_CHECK_LEVEL, YIELD_HUNTER_LEVEL, RATE_SHOCK_LEVEL, CURVE_TRADER_LEVEL];
+const PLAYABLE_LEVELS = [
+  PRICE_CHECK_LEVEL, YIELD_HUNTER_LEVEL, RATE_SHOCK_LEVEL, CURVE_TRADER_LEVEL, PAYOFF_PUZZLE_LEVEL,
+];
 const PLAYABLE = Object.fromEntries(PLAYABLE_LEVELS.map((level) => [level.number, level]));
 
 /**
@@ -72,7 +75,8 @@ function levelStatus(level, progress) {
   if (!progress.unlocked.includes(level.number)) return { text: 'Locked', open: false };
   const best = progress.best[level.number];
   const playable = PLAYABLE[level.number];
-  if (best !== undefined && playable) return { text: playable.bestLabel(best), open: true };
+  if (!playable) return { text: 'Coming soon', open: false };
+  if (best !== undefined) return { text: playable.bestLabel(best), open: true };
   return { text: 'Open', open: true };
 }
 
