@@ -253,7 +253,8 @@
  *     edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
  *     Deterministic per quote. Expected pass rates (simulation): h/u 0 -> ~28%, 0.5–0.75 -> ~75%,
  *     1.0 -> ~59%, 1.5 -> ~14%: the sensible half-spread is about ½–¾ of the uncertainty.
- *   quoteResult(results) -> { pnl, traded, total, tradedShare, passed }   // pnl > 0 && tradedShare >= 0.6
+ *   quoteResult(results) -> { pnl, traded, total, tradedShare, passed, score }   // passed = pnl > 0 && tradedShare
+ *     >= 0.6; score = passed ? traded : 0 (stored best)
  *
  * src/game/greekGym.js (Level 7)
  *   GREEK_GYM: { steps: 12, passSteps: 10 }
@@ -268,7 +269,7 @@
  *   positionGreeks(round, position, step) -> { delta (index units), gamma (index units per point),
  *     vega ($ per vol point), theta ($ per day) }   // option days shrink with step
  *   bandCheck(round, greeks) -> { delta, gamma, vega, all }   // |greek − target| <= band
- *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, passed }
+ *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, passed, score }   // score = inBandSteps
  *     The check for step i uses the position held through the move from step i to i + 1, with Greeks after the move
  *     (so a static hedge drifts out). passed = inBandSteps >= passSteps. Calibrated: doing nothing fails; every step
  *     has a reachable in-band position.
@@ -294,7 +295,8 @@
  *     hedges[i] = index units held after the decision at step i. Attribution per step from Greeks at the start of
  *     the step; residual closes the identity exactly (sum = pnl). breached = worstPnl < −riskLimit.
  *   benchmarkHedges(round) -> number[]   // delta-hedge once at the start of each day, hold until the next
- *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed }   // costBudget = round.costBudget;
+ *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed, score }   // costBudget = round.costBudget;
+ *     score = passed ? 1 : 0 (stored best);
  *     passed = !breached && |outcome.attribution.costs| <= costBudget. Benchmark P&L is shown for information only.
  *     Targets over 5,000 rounds: threshold rehedge (|Δ error| >= 1) >= 75% and >= daily + 4 points;
  *     daily 65–75%; hedge once <= 55%; every step <= 25%; no hedge <= 30%. Measured at $11,000: 77.1 / 72.2 / 53.5 /
