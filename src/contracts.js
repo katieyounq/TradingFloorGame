@@ -243,8 +243,9 @@
  *     vol points (higher for out-of-the-money and short-dated). uncertainty = vega (points per vol point) × σgap,
  *     shown as "±1 s.d.".
  *   resolveQuote(quote, bid, ask) -> { customer: 'informed' | 'uninformed' | null, side: 'buys' | 'sells' | null,
- *     price, trueValue, edge, pnl }
- *     bid < ask, both > 0 and on the tick (RangeError otherwise). One customer per quote: informed with probability
+ *     price, trueValue, edge, pnl, halfSpread, spreadToUncertainty }   // halfSpread = (ask − bid)/2 points;
+ *                                                                     // spreadToUncertainty = halfSpread/uncertainty
+ *     bid < ask, both > 0 and on the tick within 1e-9 (RangeError otherwise). One customer per quote: informed with probability
  *     0.25 (trades only if trueValue > ask -> buys, or trueValue < bid -> sells); otherwise uninformed, arriving with
  *     probability exp(−0.35 · (h / uncertainty)²) where h = half-spread, buying or selling 50/50.
  *     edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
@@ -273,16 +274,19 @@
  *   HEDGE_OR_DIE: { days: 5, stepsPerDay: 6, contracts: 10, multiplier: 100, costBudgetMultiple: 1.5 }
  *   createHedgeRound(seed) -> Round = { option (ATM-ish, 7–14 calendar days to expiry), market (implied vol 15–25%),
  *     path: number[] (length days·stepsPerDay + 1), impliedVol: number[] (per step; constant except an optional
- *     single ±2–4 vol point shift mid-round), costPerUnit: 0.5 (index points per unit traded), riskLimit: 10000 }
+ *     single ±2–4 vol point shift mid-round), costPerUnit: 0.5 (index points per unit traded), riskLimit: 10000,
+ *     costBudget ($ = costBudgetMultiple × the benchmark's costs on this path; known from the start) }
+ *   hedgeStep(round, step) -> { daysLeft, optionValue (points per option), optionDelta (per option),
+ *     suggestedHedge (index units that make the total position delta zero: contracts × optionDelta for the short
+ *     option position, rounded to whole units) }
  *     The player is short `contracts` options; realised vol = implied + U(−3, +3) vol points (hidden). Option is
  *     marked at implied vol at the end.
  *   hedgeOutcome(round, hedges: number[], uptoStep = last) -> { pnl, attribution: { delta, gamma, theta, vega,
- *     costs, residual }, worstPnl, breached, optionValue }
+ *     costs, residual }, worstPnl, breached, optionValue (points per option at uptoStep) }
  *     hedges[i] = index units held after the decision at step i. Attribution per step from Greeks at the start of
  *     the step; residual closes the identity exactly (sum = pnl). breached = worstPnl < −riskLimit.
  *   benchmarkHedges(round) -> number[]   // delta-hedge once at the start of each day, hold until the next
- *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed }
- *     costBudget = costBudgetMultiple × benchmark's costs on the same path (positive dollars);
+ *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed }   // costBudget = round.costBudget;
  *     passed = !breached && |outcome.attribution.costs| <= costBudget. Benchmark P&L is shown for information only.
  *     Expected (simulation): re-hedge on |delta error| >= 1 unit passes ~80%; daily ~66%; hedge once ~46%;
  *     every step almost always fails the cost budget.
@@ -308,4 +312,4 @@ export { INDEX } from './sim/index.js';
 export { PAYOFF_PUZZLE, createPayoffRound, checkPayoff, payoffResult } from './game/payoffPuzzle.js';
 export { PRICE_OPTION, createQuoteRound, resolveQuote, quoteResult } from './game/priceOption.js';
 export { GREEK_GYM, createGreekGymRound, positionGreeks, bandCheck, greekGymResult } from './game/greekGym.js';
-export { HEDGE_OR_DIE, createHedgeRound, hedgeOutcome, benchmarkHedges, hedgeResult } from './game/hedgeOrDie.js';
+export { HEDGE_OR_DIE, createHedgeRound, hedgeStep, hedgeOutcome, benchmarkHedges, hedgeResult } from './game/hedgeOrDie.js';
