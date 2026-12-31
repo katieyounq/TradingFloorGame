@@ -3,15 +3,18 @@
  * Every number and rule shown comes from the contract (round fields, portfolioStats, evaluateRateShock); this file
  * only formats and chooses which value to show. The allocation (whole $mm per instrument) is UI state.
  */
-import { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } from '../contracts.js';
+import { RATE_SHOCK, TENORS, createRateShockRound, portfolioStats, evaluateRateShock } from '../contracts.js';
 import { el, button, backButton, heading } from '../ui/dom.js';
+import { createStepper } from '../ui/stepper.js';
 import { lessonCard } from '../ui/lessonCard.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { statItem } from '../ui/stats.js';
 import { createRiskMeter } from '../ui/riskMeter.js';
 import { dataTable } from '../ui/table.js';
 import { newSeed, goToDesk, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
-import { formatYield, formatBp, formatSignedDollars, formatDollars, formatFace, formatYears } from '../ui/format.js';
+import {
+  formatYield, formatBp, formatSignedDollars, formatDollars, formatFace, formatYears, formatTenor,
+} from '../ui/format.js';
 
 const LEVEL = 3;
 const DESK = 'bonds';
@@ -21,9 +24,17 @@ const perBp = (dollars) => `${formatDollars(dollars)} per bp`;
 const mmText = (mm) => formatFace(mm * MM);
 const yieldText = (rate) => (Number.isFinite(rate) ? formatYield(rate) : '—');
 
-/** The stress scenario: the largest shift. */
-function stressScenario(scenarios) {
-  return scenarios.reduce((a, b) => (Math.abs(b.shiftBp) > Math.abs(a.shiftBp) ? b : a));
+const STRESS_ID = 'stress';
+const STEEPENER_ID = 'bearSteepener';
+const PARALLEL_UP_ID = 'up50';
+/** Label of a DV01 bucket key from RATE_SHOCK.dv01Buckets: 'cash' -> "Cash", 5 -> "5y". */
+const bucketLabel = (key) => (key === 'cash' ? 'Cash' : formatTenor(key));
+
+const byId = (scenarios, id) => scenarios.find((s) => s.id === id);
+
+/** "3m 0 bp · 2y +5 bp · …": a scenario's shift at each tenor. */
+function shiftsText(shiftsBp) {
+  return TENORS.map((t) => `${formatTenor(t)} ${shiftsBp[t] === 0 ? '0 bp' : formatBp(shiftsBp[t])}`).join(' · ');
 }
 
 function lessonScreen(nav) {
@@ -37,6 +48,8 @@ function lessonScreen(nav) {
       'Convexity: for big moves the price curve bends, so losses are smaller (and gains bigger) than duration '
         + 'alone predicts.',
       'Carry vs risk: longer bonds usually yield more, but every extra year adds DV01. Cash is safe but earns little.',
+      'Curves don\'t always move in parallel. A bear steepener lifts long yields more than short ones, so the '
+        + 'same total DV01 can lose very different amounts: check where your DV01 sits.',
       'This level uses upward-sloping curves. Inverted curves are real too (2022–24): then cash out-yields '
         + 'long bonds.',
     ],
@@ -50,23 +63,17 @@ function lessonScreen(nav) {
   });
 }
 
-/** One instrument row with − / + controls. Returns { node, refresh(amount, canAdd) }. */
-function instrumentRow(instrument, onChange) {
-  const amount = el('output', { className: 'alloc__amount', attrs: { 'aria-live': 'off' } });
-  // aria-disabled (not disabled) so a focused button keeps focus when it stops being usable.
-  const control = (symbol, delta, verb) => {
-    const node = el('button', {
-      className: 'btn btn--ghost alloc__step',
-      attrs: { type: 'button', 'aria-label': `${verb} $1mm ${instrument.label}` },
-    }, [el('span', { text: symbol, attrs: { 'aria-hidden': 'true' } })]);
-    node.addEventListener('click', () => {
-      if (node.getAttribute('aria-disabled') !== 'true') onChange(instrument.id, delta);
-    });
-    return node;
-  };
-  const minus = control('−', -1, 'Remove');
-  const plus = control('+', 1, 'Add');
-
+/** One instrument row: name, facts and a $1mm stepper. Returns { node, stepper }. */
+function instrumentRow(instrument, limits, onChange) {
+  const stepper = createStepper({
+    label: instrument.label,
+    labelHidden: true,
+    value: 0,
+    stepLabel: () => '$1mm',
+    format: mmText,
+    limits,
+    onChange: (mm) => onChange(instrument.id, mm),
+  });
   const node = el('li', { className: 'alloc__row' }, [
     el('div', { className: 'alloc__info' }, [
       el('span', { className: 'alloc__name', text: instrument.label }),
@@ -76,26 +83,24 @@ function instrumentRow(instrument, onChange) {
           + `DV01 ${perBp(instrument.dv01PerMm)} per $1mm`,
       }),
     ]),
-    el('div', { className: 'alloc__controls' }, [minus, amount, plus]),
+    stepper.node,
   ]);
-
-  function refresh(mm, canAdd) {
-    amount.textContent = mmText(mm);
-    minus.setAttribute('aria-disabled', String(mm <= 0));
-    plus.setAttribute('aria-disabled', String(!canAdd));
-  }
-
-  return { node, refresh };
+  return { node, stepper };
 }
 
 function buildScreen(nav) {
   const round = createRateShockRound(newSeed());
   const allocation = Object.fromEntries(round.instruments.map((instrument) => [instrument.id, 0]));
-  const rows = round.instruments.map((instrument) => instrumentRow(instrument, change));
+  // Each amount can go from 0 up to what is left of the budget (whole $mm, never over the budget).
+  const room = (id) => () => ({
+    min: 0, max: allocation[id] + RATE_SHOCK.budgetMm - portfolioStats(round, allocation).totalMm,
+  });
+  const rows = round.instruments.map((instrument) => instrumentRow(instrument, room(instrument.id), change));
 
   const allocated = el('span');
   const yieldValue = el('span');
   const duration = el('span');
+  const bucketValues = RATE_SHOCK.dv01Buckets.map(() => el('span'));
   const meter = createRiskMeter({
     label: 'Portfolio DV01', limit: round.dv01Limit, format: perBp, limitLabel: 'DV01 limit',
   });
@@ -109,13 +114,15 @@ function buildScreen(nav) {
 
   function refresh(announce) {
     const stats = portfolioStats(round, allocation);
-    const full = stats.totalMm >= RATE_SHOCK.budgetMm;
-    rows.forEach((row, i) => row.refresh(allocation[round.instruments[i].id], !full));
+    rows.forEach((row) => row.stepper.refresh());
     allocated.textContent = `${mmText(stats.totalMm)} of ${mmText(RATE_SHOCK.budgetMm)}`;
     yieldValue.textContent = `${yieldText(stats.yield)} ${stats.meetsYieldTarget ? '✓' : '✗'} `
       + `(target ${formatYield(round.yieldTarget)})`;
     yieldValue.className = stats.meetsYieldTarget ? 'tone-gain' : 'tone-loss';
     duration.textContent = Number.isFinite(stats.duration) ? formatYears(stats.duration) : '—';
+    RATE_SHOCK.dv01Buckets.forEach((key, i) => {
+      bucketValues[i].textContent = stats.dv01ByTenor ? formatDollars(stats.dv01ByTenor[key]) : '—';
+    });
     meter.update(stats.dv01, !stats.withinDv01Limit);
     run.setAttribute('aria-disabled', String(!stats.valid));
     if (!stats.valid) hint.textContent = `Allocate all ${mmText(RATE_SHOCK.budgetMm)} to run the scenarios.`;
@@ -127,12 +134,10 @@ function buildScreen(nav) {
     }
   }
 
-  function change(id, delta) {
-    const full = portfolioStats(round, allocation).totalMm >= RATE_SHOCK.budgetMm;
-    if (allocation[id] + delta < 0 || (delta > 0 && full)) return; // never below 0 or over the budget
-    allocation[id] += delta;
+  function change(id, mm) {
+    allocation[id] = mm;
     const instrument = round.instruments.find((i) => i.id === id);
-    refresh(`${instrument.label} ${mmText(allocation[id])}`);
+    refresh(`${instrument.label} ${mmText(mm)}`);
   }
 
   const screen = el('section', { className: 'screen' }, [
@@ -153,6 +158,12 @@ function buildScreen(nav) {
       statItem({ label: 'Mod. duration', value: duration }),
     ]),
     meter.node,
+    el('div', { className: 'curve-row' }, [
+      el('p', { className: 'muted', text: 'DV01 by maturity ($ per bp): where your curve risk sits' }),
+      el('dl', { className: 'stats stats--row stats--buckets' }, RATE_SHOCK.dv01Buckets.map((key, i) => statItem({
+        label: bucketLabel(key), value: bucketValues[i],
+      }))),
+    ]),
     hint,
     run,
     live,
@@ -163,15 +174,14 @@ function buildScreen(nav) {
 
 /** Scenario table: each shift's P&L three ways and the limit check. */
 function scenarioTable(evaluation, lossLimit) {
-  const stress = stressScenario(evaluation.scenarios);
   const money = (value) => ({ className: value < 0 ? 'tone-loss' : 'tone-gain', text: formatSignedDollars(value) });
   return dataTable({
     caption: `P&L per scenario (loss limit ${formatDollars(lossLimit)})`,
     label: 'Scenario results table',
     stack: true,
-    head: ['Shift', 'Duration est.', 'Duration + convexity', 'Full reprice', 'Within limit'],
+    head: ['Scenario', 'Duration est.', 'Duration + convexity', 'Full reprice', 'Within limit'],
     rows: evaluation.scenarios.map((s) => [
-      { text: s === stress ? `${formatBp(s.shiftBp)} stress` : formatBp(s.shiftBp) },
+      { text: s.label },
       money(s.durationEst),
       money(s.convexityEst),
       money(s.fullReprice),
@@ -192,7 +202,7 @@ function debriefLines(round, evaluation) {
       + 'make you cut risk before any shock. Swap some long bonds for shorter ones.');
   }
   const broken = scenarios.filter((s) => !s.withinLimit);
-  const shifts = broken.map((s) => formatBp(s.shiftBp)).join(', ');
+  const shifts = broken.map((s) => s.label).join(', ');
   if (evaluation.passed && broken.length) {
     lines.push(`You earned the carry inside the DV01 limit; only ${shifts} broke the `
       + `${formatDollars(round.lossLimit)} loss limit, and one miss is allowed.`);
@@ -202,11 +212,25 @@ function debriefLines(round, evaluation) {
   } else if (evaluation.meetsYieldTarget && evaluation.withinDv01Limit) {
     lines.push('You earned the carry and kept risk and every loss inside the limits: that is the desk\'s job.');
   }
-  const stress = stressScenario(scenarios);
-  lines.push(`Convexity on the ${formatBp(stress.shiftBp)} stress: duration alone said `
+  const steepener = byId(scenarios, STEEPENER_ID);
+  const parallel = byId(scenarios, PARALLEL_UP_ID);
+  if (steepener && parallel && !steepener.withinLimit && parallel.withinLimit) {
+    lines.push(`The ${steepener.label.toLowerCase()} (${formatSignedDollars(steepener.fullReprice)}) hurt more than `
+      + `${parallel.label} (${formatSignedDollars(parallel.fullReprice)}): long yields rose most, and your DV01 sat in `
+      + 'long bonds.');
+  }
+  const stress = byId(scenarios, STRESS_ID);
+  lines.push(`Convexity on the ${stress.label.toLowerCase()}: duration alone said `
     + `${formatSignedDollars(stress.durationEst)}, the full reprice was ${formatSignedDollars(stress.fullReprice)}. `
     + 'Big moves hurt less than duration predicts.');
   return lines;
+}
+
+/** The bear steepener's shift at each maturity, under the scenario table. */
+function steepenerNote(scenarios) {
+  const steepener = byId(scenarios, STEEPENER_ID);
+  if (!steepener) return null;
+  return el('p', { className: 'muted footnote', text: `${steepener.label}: ${shiftsText(steepener.shiftsBp)}.` });
 }
 
 function resultsScreen(nav, { round, allocation }) {
@@ -225,7 +249,10 @@ function resultsScreen(nav, { round, allocation }) {
 
   return resultsCard({
     eyebrow: 'Level 3 · Rate Shock · Results',
-    details: scenarioTable(evaluation, round.lossLimit),
+    details: el('div', { className: 'scenario-block' }, [
+      scenarioTable(evaluation, round.lossLimit),
+      steepenerNote(evaluation.scenarios),
+    ]),
     score: `${evaluation.scenariosPassed}/${evaluation.scenarios.length} scenarios passed`,
     passed: evaluation.passed,
     verdict: verdictLine({

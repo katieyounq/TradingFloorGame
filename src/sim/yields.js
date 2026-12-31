@@ -14,8 +14,8 @@ const MIN_30Y_BP = 100;
 // shapes all occur.
 const MIN_2S10S_BP = -100;
 const MAX_2S10S_BP = 250;
-// Deep inversions have only happened with short rates well above 2%: below a 2% 2y, 2s10s stays >= −25 bp.
-const LOW_RATE_2Y_BP = 200;
+// Deep inversions have only happened with short rates well above 2%: below a 2.5% 2y, 2s10s stays >= −25 bp.
+const LOW_RATE_2Y_BP = 250;
 const MAX_LOW_RATE_INVERSION_BP = 25;
 // Normal day vs big data day: 80% of moves are 1–15 bp, 20% are 16–30 bp.
 const NORMAL_DAY_SHARE = 0.8;
@@ -40,7 +40,7 @@ function tenorOffsetsBp(rng) {
 /**
  * A realistic random Treasury curve: one base level (the 10y) plus a spread per tenor.
  * The base is drawn from the range that keeps every tenor within 0.5–6% and the 30y at 1% or higher. A curve
- * inverted by more than 25 bp (2s10s) with the 2y below 2% is redrawn.
+ * inverted by more than 25 bp (2s10s) with the 2y below 2.5% is redrawn.
  * @param {{ next(): number }} rng  from createRng
  * @returns {{ yields: { 0.25: number, 2: number, 5: number, 10: number, 30: number } }} decimal yields, whole bp
  * @throws {Error} if no acceptable curve is drawn within 10,000 attempts (not reachable with these bands)

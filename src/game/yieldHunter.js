@@ -14,7 +14,7 @@ import { eighthsToRate, auctionCouponRate, MIN_YIELD_BP, MAX_YIELD_BP } from '..
 import { bondPrice, currentYield } from '../engine/bonds.js';
 import { BP_PER_UNIT } from '../engine/units.js';
 
-export const YIELD_HUNTER = Object.freeze({ questions: 10, passMark: 7, secondsPerQuestion: 20 });
+export const YIELD_HUNTER = Object.freeze({ questions: 10, passMark: 7, secondsPerQuestion: 20, lossGivenDefault: 0.6 });
 
 const FREQUENCY = 2;
 const SAME_ISSUER_QUESTIONS = 5;
@@ -48,10 +48,23 @@ function indexOfMax(values) {
   return values.indexOf(Math.max(...values));
 }
 
+/**
+ * Annual default rate at which a 60% loss given default wipes out the spread, e.g. 150 bp -> 0.025 (2.5% a year).
+ * @param {number|null} spreadBp  whole bp over Treasuries; null for Treasuries and 'sameIssuer' bonds
+ * @returns {number|null} decimal per year, or null when there is no credit spread
+ */
+function breakEvenDefaultRate(spreadBp) {
+  // Loss given default 60% (40% recovery).
+  return spreadBp === null ? null : spreadBp / BP_PER_UNIT / YIELD_HUNTER.lossGivenDefault;
+}
+
 function makeBond({ label, rating, years, couponRate, ytmBp, spreadBp }) {
   const ytm = ytmBp / BP_PER_UNIT;
   const price = bondPrice({ couponRate, yieldRate: ytm, years, frequency: FREQUENCY });
-  return { label, rating, years, couponRate, price, ytm, currentYield: currentYield({ price, couponRate }), spreadBp };
+  return {
+    label, rating, years, couponRate, price, ytm, currentYield: currentYield({ price, couponRate }), spreadBp,
+    breakEvenDefaultRate: breakEvenDefaultRate(spreadBp),
+  };
 }
 
 /**
@@ -163,7 +176,8 @@ function creditQuestions(rng, seed) {
  * @returns {object[]} YIELD_HUNTER.questions questions: { kind, curve, bonds, answer } where curve is
  *   { 2, 5, 10 } Treasury yields (decimals) for 'credit' questions and null for 'sameIssuer'; each bond is
  *   { label, rating, years, couponRate, price (per 100), ytm (decimal), currentYield (decimal),
- *   spreadBp (bp over the Treasury curve; null for Treasuries and 'sameIssuer' bonds) }; answer = index of the
+ *   spreadBp (bp over the Treasury curve; null for Treasuries and 'sameIssuer' bonds), breakEvenDefaultRate
+ *   (decimal per year = spread / 0.6 loss given default; null whenever spreadBp is null) }; answer = index of the
  *   highest ytm. See src/contracts.js for every rule.
  * @throws {TypeError} if seed is not an integer
  * @throws {Error} if a constrained draw finds no valid question within 10,000 attempts (names the seed)

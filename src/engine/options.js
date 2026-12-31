@@ -7,9 +7,9 @@
  * Prices and payoffs are in index points per option (or per index unit).
  */
 
-const DAYS_PER_YEAR = 365;
-const VOL_POINT = 100;      // 1 vol point = 0.01 of vol
-const MIN_SKEW_VOL = 0.05;
+import { DAYS_PER_YEAR, VOL_POINT } from './units.js';
+
+const MAX_CALL_SIDE_DROP = 0.04;   // call-side vol at most 4 vol points below ATM
 
 /**
  * Standard normal cumulative distribution, accurate to about 1e-14 (Hart 1968, double-precision algorithm as
@@ -181,16 +181,19 @@ export function profitAt(legs, spotAtExpiry) {
 }
 
 /**
- * Implied vol with a put skew: lower strikes get higher vol. Floored at 5%.
- * @param {{ atmVol: number, skew: number, spot: number, strike: number }} input  atmVol decimal; skew > 0 (vol per
- *   unit of log-moneyness); spot and strike in index points
- * @returns {number} decimal vol = max(0.05, atmVol − skew · ln(strike / spot))
- * @throws {RangeError} if spot or strike <= 0, or atmVol or skew is not finite
+ * Implied vol with a put skew: lower strikes get higher vol; above the spot the smile flattens, at most 4 vol
+ * points below ATM.
+ * @param {{ atmVol: number, skew: number, spot: number, strike: number }} input  atmVol decimal (> 0.04, so the
+ *   result stays positive); skew: vol per unit of log-moneyness, realistic 0.3–0.8 (= vol points per 1% moneyness);
+ *   spot and strike in index points
+ * @returns {number} decimal vol = max(atmVol − 0.04, atmVol − skew · ln(strike / spot))
+ * @throws {RangeError} if spot or strike <= 0, atmVol <= 0.04, or skew is not finite
  */
 export function skewVol({ atmVol, skew, spot, strike }) {
   if (!(spot > 0) || !(strike > 0) || !Number.isFinite(spot) || !Number.isFinite(strike)) {
     throw new RangeError('spot and strike must be positive numbers');
   }
-  if (!Number.isFinite(atmVol) || !Number.isFinite(skew)) throw new RangeError('atmVol and skew must be finite');
-  return Math.max(MIN_SKEW_VOL, atmVol - skew * Math.log(strike / spot));
+  if (!(atmVol > MAX_CALL_SIDE_DROP) || !Number.isFinite(atmVol)) throw new RangeError('atmVol must be above 0.04');
+  if (!Number.isFinite(skew)) throw new RangeError('skew must be a finite number');
+  return Math.max(atmVol - MAX_CALL_SIDE_DROP, atmVol - skew * Math.log(strike / spot));
 }

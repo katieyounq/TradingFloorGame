@@ -9,18 +9,16 @@ import { lessonCard } from '../ui/lessonCard.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { createCountdown } from '../ui/countdown.js';
-import { payoffChart } from '../ui/payoffChart.js';
+import { payoffChart, PAYOFF_TITLES } from '../ui/payoffChart.js';
 import {
-  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, markPick, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import { formatIndexLevel, formatPremium, formatDollars, plural } from '../ui/format.js';
 
 const LEVEL = 5;
 const DESK = 'options';
 const KEYS = { 1: 0, 2: 1, 3: 2, 4: 3 };
-const SINGLES = 5; // Q1–5 single options, Q6–10 spreads and straddles (contract)
 const X_LABEL = `${INDEX.name} at expiry`;
-const MODE_NAMES = { payoff: 'Payoff at expiry', profit: 'Profit including premium' };
 
 const isOption = (leg) => leg.kind === 'call' || leg.kind === 'put';
 const side = (leg) => (leg.qty > 0 ? 'long' : 'short');
@@ -40,24 +38,19 @@ function fingerprint(legs, { flipSide = false, swapType = false, ignoreStrike = 
 function missKind(question, pick) {
   if (pick === null) return 'timeout';
   const answer = question.choices[question.answer].legs;
-  const chosen = fingerprint(question.choices[pick].legs);
+  const picked = question.choices[pick].legs;
+  const chosen = fingerprint(picked);
   if (chosen === fingerprint(answer, { flipSide: true })) return 'side';
   if (chosen === fingerprint(answer, { swapType: true })) return 'type';
-  if (fingerprint(question.choices[pick].legs, { ignoreStrike: true }) === fingerprint(answer, { ignoreStrike: true })) {
-    return 'strike';
-  }
+  const shapeOnly = { ignoreStrike: true };
+  if (fingerprint(picked, shapeOnly) === fingerprint(answer, shapeOnly)) return 'strike';
   return 'other';
-}
-
-/** "point for point" when each leg is one unit, otherwise a plain "steadily". */
-function rate(legs) {
-  return legs.every((leg) => Math.abs(leg.qty) === 1) ? 'point for point' : 'steadily';
 }
 
 /** One sentence on a single call or put: where it kinks and which way it slopes. */
 function singleShape(leg) {
   const k = strikeText(leg);
-  const r = rate([leg]);
+  const r = 'point for point'; // every leg is ±1 unit (contract)
   if (leg.kind === 'call') {
     return leg.qty > 0
       ? `Long call: flat below the strike (${k}), then rises ${r} above it. The right to buy pays above ${k}.`
@@ -69,7 +62,7 @@ function singleShape(leg) {
     : `Short put: falls ${r} as the index drops below the strike (${k}), flat above it. You owe the drop below ${k}.`;
 }
 
-/** One sentence on a two-option structure, or null if it isn't one of the shapes this level uses. */
+/** One sentence on a two-option answer: bull call or bear put spread, long/short straddle, long strangle. */
 function pairShape([a, b]) {
   const [lo, hi] = a.strike <= b.strike ? [a, b] : [b, a];
   if (a.kind === b.kind && side(a) !== side(b)) {
@@ -94,48 +87,33 @@ function pairShape([a, b]) {
         : `Short straddle: an upside-down V peaking at ${strikeText(call)}. It loses if the index moves far either `
           + 'way.';
     }
-    if (put.strike < call.strike) {
-      return long
-        ? `Long strangle: flat between ${strikeText(put)} and ${strikeText(call)}, rising outside them. It gains on `
-          + 'a big move either way.'
-        : `Short strangle: flat between ${strikeText(put)} and ${strikeText(call)}, falling outside them.`;
+    if (put.strike < call.strike && long) {
+      return `Long strangle: flat between ${strikeText(put)} and ${strikeText(call)}, rising outside them. It gains `
+        + 'on a big move either way.';
     }
   }
   return null;
 }
 
-/** The shape of the answer's diagram: kinks at the strikes and the slopes between them. */
+/** The shape of the answer's diagram (answers are always one of the contract's nine position types). */
 function shapeLine(legs) {
-  if (legs.every(isOption) && legs.length === 1) return singleShape(legs[0]);
-  if (legs.every(isOption) && legs.length === 2) {
-    const line = pairShape(legs);
-    if (line) return line;
-  }
-  const strikes = legs.filter(isOption).map(strikeText).join(', ');
-  return `The line kinks at each strike (${strikes}); the slope changes there.`;
+  return legs.length === 1 ? singleShape(legs[0]) : pairShape(legs);
 }
 
-/** Payoff vs profit for this chart: premiums paid or received, and where the line crosses zero. */
-function modeLine(question, legs) {
+/** Payoff vs profit for this chart: the net premium and the breakevens, both from the contract. */
+function modeLine(question) {
   if (question.mode === 'payoff') return 'Payoff at expiry ignores the premium: it is what the options are worth then.';
-  const priced = legs.filter((leg) => isOption(leg) && typeof leg.premium === 'number');
-  const premiums = priced.map((leg) => `${leg.qty > 0 ? 'paid' : 'received'} ${formatPremium(leg.premium)} for the `
-    + `${strikeText(leg)} ${leg.kind}`).join('; ');
-  const single = legs.length === 1 && priced.length === 1 ? legs[0] : null;
-  let breakeven = 'so it crosses zero at the breakeven, not at the strike';
-  if (single) {
-    const op = single.kind === 'call' ? '+' : '−';
-    breakeven = `so it crosses zero at the breakeven: strike ${op} premium (${strikeText(single)} ${op} `
-      + `${formatPremium(single.premium)})`;
-  }
-  return `Profit = payoff − premium${premiums ? ` (you ${premiums})` : ''}. The whole line shifts by the premium, `
-    + `${breakeven}.`;
+  const paid = question.netPremium >= 0;
+  const levels = question.breakevens.map(formatIndexLevel).join(' and ');
+  return `Profit = payoff − premium. You ${paid ? 'paid' : 'received'} a net ${formatPremium(question.netPremium)}, `
+    + `so the whole line shifts ${paid ? 'down' : 'up'} by that much and crosses zero at the breakeven`
+    + `${question.breakevens.length === 1 ? '' : 's'} (${levels}), not at the strike.`;
 }
 
 const MISS_LINES = {
   side: 'You picked the opposite side: a short position is the long one flipped across the zero line.',
   type: 'You picked the other option type: calls pay when the index ends above the strike, puts when it ends below.',
-  strike: 'Right shape, wrong strikes: read the K markers where the line kinks.',
+  strike: 'Right shape, wrong strikes: check which K markers the line actually kinks at.',
   other: 'Compare the shape first: where does it kink, and which way does it slope on each side?',
 };
 
@@ -144,14 +122,14 @@ function lessonScreen(nav) {
     eyebrow: 'Level 5 · Options desk',
     title: 'Payoff Puzzle',
     points: [
-      `A call is the right (not the duty) to buy the index at the strike; a put is the right to sell. Our index is `
-        + `the fictional ${INDEX.name}, with European options: used only at expiry.`,
+      'A call is the right (not the duty) to buy the index at the strike; a put is the right to sell. Our index '
+        + `is the fictional ${INDEX.name}, with European options: exercised only at expiry.`,
       'Payoff at expiry: a call pays index − strike if above the strike, else 0; a put pays strike − index if below, '
         + 'else 0.',
       'Long = you bought it and paid the premium. Short = you sold it, kept the premium and owe the payoff: the '
         + 'long chart flipped upside down.',
-      'Profit = payoff − premium paid. The line shifts down by the premium, so it crosses zero at the breakeven, '
-        + 'not at the strike.',
+      'Profit = payoff − premium. The line shifts down by the premium paid (up by the premium received, if '
+        + 'short), so it crosses zero at the breakeven, not at the strike.',
       `Values are in index points per option (${formatDollars(INDEX.multiplier)} per point).`,
     ],
     callout: 'Match each chart to its position. Read the title first: "Payoff at expiry" or "Profit including '
@@ -177,14 +155,22 @@ function choiceButton(choice, index, onPick) {
   ]);
 
   function reveal(isBest, isPick) {
-    node.disabled = true;
-    node.classList.toggle('choice--best', isBest);
-    node.classList.toggle('choice--wrong', isPick && !isBest);
-    const tagText = [isBest ? 'Answer' : '', isPick ? 'Your pick' : ''].filter(Boolean);
-    tags.replaceChildren(...tagText.map((text) => el('span', { className: 'tag', text })));
+    markPick({ node, tags, isBest, isPick, bestLabel: 'Answer' });
   }
 
   return { node, reveal };
+}
+
+/** The question's diagram; once answered, profit charts also mark the breakevens. */
+function chartFor(question, answered) {
+  return payoffChart({
+    mode: question.mode,
+    spots: question.spots,
+    values: question.values,
+    strikes: question.strikes,
+    xLabel: X_LABEL,
+    breakevens: answered ? question.breakevens : [],
+  });
 }
 
 function roundScreen(nav) {
@@ -212,15 +198,9 @@ function roundScreen(nav) {
   function showQuestion() {
     const question = questions[index];
     answering = true;
-    title.textContent = index < SINGLES ? 'Single option' : 'Spread or straddle';
-    prompt.textContent = `${MODE_NAMES[question.mode]}: which position draws this chart?`;
-    chartSlot.replaceChildren(payoffChart({
-      mode: question.mode,
-      spots: question.spots,
-      values: question.values,
-      strikes: question.strikes,
-      xLabel: X_LABEL,
-    }));
+    title.textContent = index < PAYOFF_PUZZLE.singles ? 'Single option' : 'Spread or straddle';
+    prompt.textContent = `${PAYOFF_TITLES[question.mode]}: which position draws this chart?`;
+    chartSlot.replaceChildren(chartFor(question, false));
     buttons = question.choices.map((choice, i) => choiceButton(choice, i, pick));
     grid.replaceChildren(...buttons.map((b) => b.node));
     updateScore();
@@ -241,10 +221,11 @@ function roundScreen(nav) {
     outcomes.push({ question, pick: choice, result });
     updateScore();
     buttons.forEach((b, i) => b.reveal(i === result.best, i === choice));
+    if (question.mode === 'profit') chartSlot.replaceChildren(chartFor(question, true));
 
     const answer = question.choices[result.best];
     const kind = result.correct ? null : missKind(question, choice);
-    const why = `${answer.label}. ${shapeLine(answer.legs)}`;
+    const why = shapeLine(answer.legs); // the answer itself is tagged on its button
     const block = revealBlock({
       correct: result.correct,
       timedOut: choice === null,
@@ -258,13 +239,13 @@ function roundScreen(nav) {
       onFinish: () => nav.go('payoffPuzzle.results', { outcomes }),
       extra: [
         MISS_LINES[kind] ? el('p', { className: 'tone-loss', text: MISS_LINES[kind] }) : null,
-        el('p', { className: 'muted', text: modeLine(question, answer.legs) }),
+        el('p', { className: 'muted', text: modeLine(question) }),
       ],
     });
     reveal.replaceChildren(...block.children);
     countdown.node.hidden = true;
     reveal.hidden = false;
-    live.textContent = `${block.verdict}. ${why} ${MISS_LINES[kind] || ''}`;
+    live.textContent = `${block.verdict}. Answer: ${answer.label}. ${why} ${MISS_LINES[kind] || ''}`;
     block.next.focus();
   }
 
@@ -332,8 +313,8 @@ function resultsScreen(nav, { outcomes }) {
       notYet: `you need ${PAYOFF_PUZZLE.passMark} of ${summary.total} to pass`,
     }),
     stats: [
-      { label: 'Single calls and puts', value: partScore((o, i) => i < SINGLES) },
-      { label: 'Spreads and straddles', value: partScore((o, i) => i >= SINGLES) },
+      { label: 'Single calls and puts', value: partScore((o, i) => i < PAYOFF_PUZZLE.singles) },
+      { label: 'Spreads and straddles', value: partScore((o, i) => i >= PAYOFF_PUZZLE.singles) },
       { label: 'Payoff charts', value: partScore((o) => o.question.mode === 'payoff') },
       { label: 'Profit charts', value: partScore((o) => o.question.mode === 'profit') },
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },

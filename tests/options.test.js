@@ -25,8 +25,8 @@ test('Hull reference: S 42, K 40, r 10%, σ 20%, T 0.5, q 0 -> call 4.76, put 0.
   const market = { spot: 42, rate: 0.1, divYield: 0, vol: 0.2 };
   assert.equal(bsPrice(call(40, 0.5), market).toFixed(2), '4.76');
   assert.equal(bsPrice(put(40, 0.5), market).toFixed(2), '0.81');
-  assertClose(bsPrice(call(40, 0.5), market), 4.7594, 1e-4);
-  assertClose(bsPrice(put(40, 0.5), market), 0.8086, 1e-4);
+  assertClose(bsPrice(call(40, 0.5), market), 4.7594, 0.00005);
+  assertClose(bsPrice(put(40, 0.5), market), 0.8086, 0.00005);
 });
 
 test('Hull reference with a dividend yield: index 930, K 900, r 8%, q 3%, σ 20%, T 2/12 -> call 51.83', () => {
@@ -35,13 +35,27 @@ test('Hull reference with a dividend yield: index 930, K 900, r 8%, q 3%, σ 20%
   assert.equal(bsPrice(call(900, 2 / 12), market).toFixed(2), '51.83');
 });
 
-test('Hull reference Greeks: S 49, K 50, r 5%, σ 20%, T 20 weeks, q 0 (call)', () => {
-  // Hull's delta-hedging example: delta 0.522, gamma 0.066, theta −4.31 per year, vega 12.1 per unit of σ.
+test('Hull reference Greeks: S 49, K 50, r 5%, σ 20%, T 0.3846 (20 weeks), q 0 (call)', () => {
+  // Hull's delta-hedging example: delta 0.522, gamma 0.066, theta −4.31 per year, vega 12.1 per unit of σ;
+  // 4-significant-figure values from the contract (independent calculation).
   const greeks = bsGreeks(call(50, 0.3846), { spot: 49, rate: 0.05, divYield: 0, vol: 0.2 });
-  assertClose(greeks.delta, 0.522, 0.0005, 'delta');
-  assertClose(greeks.gamma, 0.066, 0.0005, 'gamma');
-  assertClose(greeks.theta, -4.31 / 365, 0.0001, 'theta per calendar day');
-  assertClose(greeks.vega, 0.121, 0.0005, 'vega per vol point');
+  assertClose(greeks.delta, 0.5216, 0.00005, 'delta');
+  assertClose(greeks.gamma, 0.06555, 0.000005, 'gamma');
+  assertClose(greeks.vega, 0.1211, 0.00005, 'vega per vol point');
+  assertClose(greeks.theta, -0.0118, 0.00005, 'theta per calendar day');
+  assertClose(greeks.theta * 365, -4.31, 0.005, 'annual theta (Hull −4.31)');
+});
+
+test('reference with a dividend yield: S 100, K 100, r 5%, q 2%, σ 20%, T 1', () => {
+  // Contract reference values: d1 = (0.03 + 0.02) / 0.2 = 0.25, d2 = 0.05.
+  const market = { spot: 100, rate: 0.05, divYield: 0.02, vol: 0.2 };
+  assertClose(bsPrice(call(100, 1), market), 9.2270, 0.00005, 'call');
+  assertClose(bsPrice(put(100, 1), market), 6.3301, 0.00005, 'put');
+  const greeks = bsGreeks(call(100, 1), market);
+  assertClose(greeks.delta, 0.5869, 0.00005, 'delta');
+  assertClose(greeks.gamma, 0.018951, 0.0000005, 'gamma');
+  assertClose(greeks.vega, 0.3790, 0.00005, 'vega per vol point');
+  assertClose(greeks.theta, -0.0139, 0.00005, 'theta per calendar day');
 });
 
 test('put-call parity with dividends C − P = S·e^(−qT) − K·e^(−rT) across 500 random inputs', () => {
@@ -207,16 +221,23 @@ test('payoffAt and profitAt reject bad legs and spots with RangeError', () => {
   assert.throws(() => profitAt([{ kind: 'call', strike: 100, qty: 1 }], 100), RangeError);
 });
 
-test('skewVol: put skew (lower strikes higher vol), ATM = atmVol, floored at 5%', () => {
+test('skewVol: put skew (lower strikes higher vol), ATM = atmVol, call side at most 4 vol points below ATM', () => {
   assert.equal(skewVol({ atmVol: 0.2, skew: 0.3, spot: 4000, strike: 4000 }), 0.2);
-  // 0.2 − 0.3·ln(0.9) = 0.2 + 0.031608 (independent: ln 0.9 = −0.1053605)
+  // 0.2 − 0.3·ln(0.9) = 0.2 + 0.0316082 (independent: ln 0.9 = −0.1053605)
   assertClose(skewVol({ atmVol: 0.2, skew: 0.3, spot: 4000, strike: 3600 }), 0.2316082, 1e-7);
-  assertClose(skewVol({ atmVol: 0.2, skew: 0.3, spot: 4000, strike: 4400 }), 0.2 - 0.3 * 0.0953102, 1e-7);
-  const strikes = [3000, 3500, 4000, 4500, 5000];
+  // 0.2 − 0.3·ln(1.1) = 0.2 − 0.0285931 (ln 1.1 = 0.0953102): above the 0.16 cap, so unchanged
+  assertClose(skewVol({ atmVol: 0.2, skew: 0.3, spot: 4000, strike: 4400 }), 0.1714069, 1e-7);
+  // Steep skew far above the spot: 0.15 − 0.8·ln(1.1) = 0.0738 -> capped at 0.15 − 0.04 = 0.11
+  assertClose(skewVol({ atmVol: 0.15, skew: 0.8, spot: 100, strike: 110 }), 0.11, 1e-12);
+  const strikes = [3000, 3500, 4000, 4200, 4400];
   const vols = strikes.map((strike) => skewVol({ atmVol: 0.18, skew: 0.25, spot: 4000, strike }));
   for (let i = 1; i < vols.length; i += 1) assert.ok(vols[i] < vols[i - 1], 'vol falls as strike rises');
-  assert.equal(skewVol({ atmVol: 0.12, skew: 0.5, spot: 100, strike: 500 }), 0.05);
+  for (const strike of [5000, 6000, 8000]) {
+    assertClose(skewVol({ atmVol: 0.18, skew: 0.25, spot: 4000, strike }), 0.14, 1e-12, `flat at ${strike}`);
+  }
   assert.throws(() => skewVol({ atmVol: 0.2, skew: 0.3, spot: 0, strike: 100 }), RangeError);
   assert.throws(() => skewVol({ atmVol: 0.2, skew: 0.3, spot: 100, strike: -1 }), RangeError);
   assert.throws(() => skewVol({ atmVol: NaN, skew: 0.3, spot: 100, strike: 100 }), RangeError);
+  assert.throws(() => skewVol({ atmVol: 0.04, skew: 0.3, spot: 100, strike: 100 }), RangeError);
+  assert.throws(() => skewVol({ atmVol: 0.2, skew: NaN, spot: 100, strike: 100 }), RangeError);
 });

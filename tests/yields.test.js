@@ -57,10 +57,10 @@ test('dailyMoveBp: about 80% normal days (1-15 bp), 20% big days (16-30 bp), up 
   for (const size of [1, 15, 16, 30]) assert.ok(moves.some((m) => Math.abs(m) === size), `size ${size} occurs`);
 });
 
-test('no inversion deeper than 25 bp while the 2y is below 2%; 30y >= 10y - 25 bp', () => {
+test('no inversion deeper than 25 bp while the 2y is below 2.5% (LOW_RATE_2Y_BP 250); 30y >= 10y - 25 bp', () => {
   let lowRateCurves = 0;
   for (const curve of curves) {
-    if (curve.yields[2] < 0.02) {
+    if (curve.yields[2] < 0.025) {
       lowRateCurves += 1;
       assert.ok(spread2s10s(curve) >= -25, JSON.stringify(curve.yields));
     }
@@ -68,4 +68,6 @@ test('no inversion deeper than 25 bp while the 2y is below 2%; 30y >= 10y - 25 b
   }
   assert.ok(lowRateCurves > 100, 'low-rate curves are still drawn');
   assert.ok(curves.some((c) => c.yields[2] >= 0.025 && spread2s10s(c) < -50), 'deep inversions at higher rates remain');
+  assert.ok(curves.some((c) => c.yields[2] >= 0.025 && c.yields[2] < 0.03 && spread2s10s(c) < -25),
+    'the rule stops at 2.5%: deeper inversions just above it still occur');
 });

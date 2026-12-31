@@ -20,15 +20,40 @@ test('SOURCE names FRED and the H.15 release', () => {
   assert.equal(SOURCE, 'FRED, Board of Governors of the Federal Reserve System (H.15)');
 });
 
-test('10-12 episodes with unique ids and one-line context', () => {
+test('10-12 episodes with unique ids, one-line context and one-line outcome', () => {
   assert.ok(EPISODES.length >= 10 && EPISODES.length <= 12, `${EPISODES.length} episodes`);
   assert.equal(new Set(EPISODES.map((e) => e.id)).size, EPISODES.length);
   for (const episode of EPISODES) {
-    assert.deepEqual(Object.keys(episode).sort(), ['context', 'curveNext', 'curveNow', 'date', 'id', 'nextDate']);
+    assert.deepEqual(Object.keys(episode).sort(),
+      ['context', 'curveNext', 'curveNow', 'date', 'id', 'nextDate', 'outcome']);
     assert.match(episode.id, /^[a-z0-9-]+$/);
     assert.equal(typeof episode.context, 'string');
     assert.ok(episode.context.length > 20 && episode.context.length <= 160, episode.id);
     assert.ok(!episode.context.includes('\n'), episode.id);
+    assert.equal(typeof episode.outcome, 'string');
+    assert.ok(episode.outcome.length > 20 && episode.outcome.length <= 160, episode.id);
+    assert.ok(!episode.outcome.includes('\n'), episode.id);
+    assert.notEqual(episode.outcome, episode.context, episode.id);
+  }
+});
+
+test('outcomes that quote yields match the curves (e.g. taper tantrum 10y 2.02% -> 2.65%)', () => {
+  const percent = (rate) => `${(rate * 100).toFixed(2)}%`;
+  for (const id of ['2013-taper-talk', '2021-reopening']) {
+    const episode = EPISODES.find((e) => e.id === id);
+    assert.ok(episode.outcome.includes(`from ${percent(episode.curveNow.yields[10])} to ${percent(episode.curveNext.yields[10])}`), id);
+  }
+  // Inversions the outcomes describe are in the nextDate curves.
+  for (const id of ['2000-fed-tightening', '2019-trade-war', '2022-jumbo-hike']) {
+    const { yields } = EPISODES.find((e) => e.id === id).curveNext;
+    assert.ok(yields[2] > yields[10], id);
+  }
+});
+
+test('EPISODES is deep-frozen, outcome included', () => {
+  for (const episode of EPISODES) {
+    assert.ok(Object.isFrozen(episode) && Object.isFrozen(episode.curveNext.yields), episode.id);
+    assert.throws(() => { episode.outcome = 'changed'; }, TypeError);
   }
 });
 

@@ -5,22 +5,15 @@
  * The only arithmetic here is chart geometry (scaling yields to pixels); yields are shown exactly as given.
  */
 import { el } from './dom.js';
+import { svg } from './svg.js';
 import { formatYield, formatTenor } from './format.js';
 import { dataTable } from './table.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDTH = 340;
 const HEIGHT = 210;
 const MARGIN = { top: 14, right: 16, bottom: 40, left: 46 };
 const TICK_STEPS = [0.0025, 0.005, 0.01]; // y-axis tick spacing (decimal yields), smallest that gives <= 6 ticks
 let chartCount = 0;
-
-function svg(tag, attrs = {}, text) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /** Y-axis range and ticks that cover every yield shown, on round tick steps. */
 function yScale(values) {
@@ -54,7 +47,7 @@ export function curveChart({ tenors, series, title }) {
   const describe = ({ curve, label }) => `${label}: ${yieldsText(curve)}`;
   const root = svg('svg', {
     viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
-    class: 'curve-chart__svg',
+    class: 'chart-frame',
     role: 'img',
     'aria-labelledby': titleId,
   });
@@ -64,28 +57,28 @@ export function curveChart({ tenors, series, title }) {
   for (const tick of scale.ticks) {
     root.append(
       svg('line', {
-        class: 'curve-chart__grid', x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: y(tick), y2: y(tick),
+        class: 'chart__grid', x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: y(tick), y2: y(tick),
       }),
-      svg('text', { class: 'curve-chart__tick', x: MARGIN.left - 6, y: y(tick) + 4, 'text-anchor': 'end' },
+      svg('text', { class: 'chart__tick', x: MARGIN.left - 6, y: y(tick) + 4, 'text-anchor': 'end' },
         (tick * 100).toFixed(scale.decimals)),
     );
   }
   // X-axis ticks (tenors, evenly spaced) and axis titles.
   tenors.forEach((t, i) => {
     root.append(svg('text', {
-      class: 'curve-chart__tick', x: x(i), y: HEIGHT - MARGIN.bottom + 16, 'text-anchor': 'middle',
+      class: 'chart__tick', x: x(i), y: HEIGHT - MARGIN.bottom + 16, 'text-anchor': 'middle',
     }, formatTenor(t)));
   });
   root.append(
     svg('line', {
-      class: 'curve-chart__axis',
+      class: 'chart__axis',
       x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: HEIGHT - MARGIN.bottom, y2: HEIGHT - MARGIN.bottom,
     }),
     svg('text', {
-      class: 'curve-chart__axis-title', x: MARGIN.left + plotW / 2, y: HEIGHT - 6, 'text-anchor': 'middle',
+      class: 'chart__axis-title', x: MARGIN.left + plotW / 2, y: HEIGHT - 6, 'text-anchor': 'middle',
     }, 'Maturity'),
     svg('text', {
-      class: 'curve-chart__axis-title',
+      class: 'chart__axis-title',
       x: -(MARGIN.top + plotH / 2),
       y: 13,
       'text-anchor': 'middle',
@@ -123,7 +116,7 @@ export function curveChart({ tenors, series, title }) {
     ]),
   });
 
-  return el('figure', { className: 'curve-chart' }, [
+  return el('figure', { className: 'chart' }, [
     root,
     legend,
     table,

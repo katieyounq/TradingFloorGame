@@ -5,21 +5,16 @@
  * contract's rule), not from a comparison here. The readout text carries the same information as the colours.
  */
 import { el } from './dom.js';
+import { svg } from './svg.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const SCALE = 1.25; // meter max as a multiple of the limit (display only)
 
 /** The limit mark: a vertical line at limit / max of the track width. */
 function limitMark() {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'risk-meter__limit');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  const line = document.createElementNS(SVG_NS, 'line');
   const at = `${(100 / SCALE).toFixed(2)}%`;
-  for (const [name, value] of Object.entries({ x1: at, x2: at, y1: '0', y2: '100%' })) line.setAttribute(name, value);
-  svg.append(line);
-  return svg;
+  const mark = svg('svg', { class: 'risk-meter__limit', 'aria-hidden': 'true', focusable: 'false' });
+  mark.append(svg('line', { x1: at, x2: at, y1: '0', y2: '100%' }));
+  return mark;
 }
 
 /**

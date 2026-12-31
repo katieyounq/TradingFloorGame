@@ -112,3 +112,59 @@ export function formatPercentTenth(rate) {
 export function formatPremium(points) {
   return `${Math.abs(points).toFixed(2)} pts`;
 }
+
+/** Time to expiry in calendar days from years: 28 / 365 -> "28 days" (display conversion only). */
+export function formatDays(years) {
+  const days = Math.round(years * 365);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+/** Whole percent: 0.625 -> "63%". */
+export function formatPercent(share) {
+  return `${Math.round(share * 100)}%`;
+}
+
+/** Signed number with a fixed number of decimals and the Unicode minus: (-8.24, 1) -> "−8.2", (0, 1) -> "0.0". */
+export function formatSigned(value, decimals) {
+  const text = Math.abs(value).toFixed(decimals);
+  if (Number(text) === 0) return text;
+  return `${sign(value)}${text}`;
+}
+
+/** Option price in index points, 2 dp, no sign or unit: 104.8 -> "104.80". */
+export function formatOptionPrice(points) {
+  return points.toFixed(2);
+}
+
+const indexQuote = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Index level as quoted, 2 dp with thousands separators: 5279.6 -> "5,279.60". */
+export function formatIndexQuote(level) {
+  return indexQuote.format(level);
+}
+
+/** Axis tick: thousands separators and the Unicode minus: -400 -> "−400", 4500 -> "4,500". */
+export function formatTick(value) {
+  return `${value < 0 ? MINUS : ''}${indexLevel.format(Math.abs(value))}`;
+}
+
+/** Compact dollars for axis ticks: -5000 -> "−$5k", 2500 -> "$2.5k", 400 -> "$400". */
+export function formatCompactDollars(dollars) {
+  const abs = Math.abs(dollars);
+  return `${dollars < 0 ? MINUS : ''}$${abs >= 1000 ? `${abs / 1000}k` : abs}`;
+}
+
+/** Signed whole quantity: 3 -> "+3", -2 -> "−2", 0 -> "0". */
+export function formatQuantity(qty) {
+  return `${qty > 0 ? '+' : ''}${qty < 0 ? MINUS : ''}${Math.abs(qty)}`;
+}
+
+/** Signed whole index units: 3 -> "+3 units", -1 -> "−1 unit", 0 -> "0 units". */
+export function formatUnits(units) {
+  return `${formatQuantity(units)} unit${plural(Math.abs(units))}`;
+}
+
+/** Days to expiry, 2 dp: 10.5 -> "10.50 days". */
+export function formatDaysLeft(days) {
+  return `${days.toFixed(2)} days`;
+}

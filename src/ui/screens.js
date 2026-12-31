@@ -5,16 +5,20 @@
 import { loadProgress, isDeskUnlocked } from '../contracts.js';
 import { el, button, backButton, heading } from './dom.js';
 import { getStorage } from './storage.js';
-import { DESKS, LEVELS, levelsForDesk } from '../levels/catalog.js';
+import { DESKS, levelsForDesk } from '../levels/catalog.js';
 import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
 import { YIELD_HUNTER_LEVEL } from '../levels/yieldHunter.js';
 import { RATE_SHOCK_LEVEL } from '../levels/rateShock.js';
 import { CURVE_TRADER_LEVEL } from '../levels/curveTrader.js';
 import { PAYOFF_PUZZLE_LEVEL } from '../levels/payoffPuzzle.js';
+import { PRICE_OPTION_LEVEL } from '../levels/priceOption.js';
+import { GREEK_GYM_LEVEL } from '../levels/greekGym.js';
+import { HEDGE_OR_DIE_LEVEL } from '../levels/hedgeOrDie.js';
 
-/** Levels with screens in this build, by level number. Others open the "Coming soon" placeholder. */
+/** Every catalog level's screens, by level number. */
 const PLAYABLE_LEVELS = [
   PRICE_CHECK_LEVEL, YIELD_HUNTER_LEVEL, RATE_SHOCK_LEVEL, CURVE_TRADER_LEVEL, PAYOFF_PUZZLE_LEVEL,
+  PRICE_OPTION_LEVEL, GREEK_GYM_LEVEL, HEDGE_OR_DIE_LEVEL,
 ];
 const PLAYABLE = Object.fromEntries(PLAYABLE_LEVELS.map((level) => [level.number, level]));
 
@@ -74,9 +78,7 @@ function deskSelectScreen(nav) {
 function levelStatus(level, progress) {
   if (!progress.unlocked.includes(level.number)) return { text: 'Locked', open: false };
   const best = progress.best[level.number];
-  const playable = PLAYABLE[level.number];
-  if (!playable) return { text: 'Coming soon', open: false };
-  if (best !== undefined) return { text: playable.bestLabel(best), open: true };
+  if (best !== undefined) return { text: PLAYABLE[level.number].bestLabel(best), open: true };
   return { text: 'Open', open: true };
 }
 
@@ -103,16 +105,9 @@ function levelListScreen(nav, { deskId }) {
   ]);
 }
 
-/** Opens a level: its first screen if it is playable in this build, otherwise a "Coming soon" placeholder. */
+/** Opens a level's first screen (its lesson card). */
 function levelScreen(nav, { levelNumber }) {
-  const playable = PLAYABLE[levelNumber];
-  if (playable) return playable.start(nav);
-  const level = LEVELS.find((l) => l.number === levelNumber);
-  return el('section', { className: 'screen' }, [
-    backButton(() => nav.go('levels', { deskId: level.desk })),
-    heading(2, `Level ${level.number}: ${level.name}`),
-    el('p', { className: 'muted', text: 'Coming soon.' }),
-  ]);
+  return PLAYABLE[levelNumber].start(nav);
 }
 
 export const SCREENS = {

@@ -2,7 +2,7 @@
  * The machinery every level shares, so a level file only holds what is particular to its concept.
  * Progress rules (best score, unlocking) live in the contract's recordResult; this file only calls it.
  *
- * Round helpers:   newSeed, liveRegion, bindKeys, revealBlock, goToDesk
+ * Round helpers:   newSeed, liveRegion, bindKeys, revealBlock, markPick, goToDesk
  * Results helpers: finishLevel, verdictLine, resultActions, saveNote
  */
 import { loadProgress, saveProgress, recordResult } from '../contracts.js';
@@ -60,6 +60,18 @@ export function revealBlock({
     next,
   ];
   return { children, next, verdict };
+}
+
+/**
+ * Marks one choice button after a pick: disables it, outlines the best answer (pick--best) and a wrong pick
+ * (pick--wrong), and fills its tag slot with bestLabel and/or "Your pick".
+ */
+export function markPick({ node, tags, isBest, isPick, bestLabel }) {
+  node.disabled = true;
+  node.classList.toggle('pick--best', isBest);
+  node.classList.toggle('pick--wrong', isPick && !isBest);
+  const tagText = [isBest ? bestLabel : '', isPick ? 'Your pick' : ''].filter(Boolean);
+  tags.replaceChildren(...tagText.map((text) => el('span', { className: 'tag', text })));
 }
 
 /** Records a finished round and saves it. Returns { progress, saved }. */

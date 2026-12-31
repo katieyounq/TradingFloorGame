@@ -15,10 +15,10 @@ import { createScoreBar } from '../ui/scoreBar.js';
 import { createCountdown } from '../ui/countdown.js';
 import { statItem } from '../ui/stats.js';
 import {
-  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, markPick, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import {
-  formatYield, formatCoupon, formatPrice, formatSpread, formatPercentTenth, plural,
+  formatYield, formatCoupon, formatPrice, formatSpread, formatPercentTenth, formatPercent, plural,
 } from '../ui/format.js';
 
 const LEVEL = 2;
@@ -51,7 +51,7 @@ const isTreasury = (bond) => bond.rating === 'UST';
 /** "Break-even default rate ≈ 2.5% a year (spread ÷ 60% loss if default)", from the engine's value. */
 function breakEvenText(bond) {
   return `Break-even default rate ≈ ${formatPercentTenth(bond.breakEvenDefaultRate)} a year `
-    + '(spread ÷ 60% loss if default)';
+    + `(spread ÷ ${formatPercent(YIELD_HUNTER.lossGivenDefault)} loss if default)`;
 }
 
 /** Reveal line for a credit question: the break-even default rate of its widest-spread bond. */
@@ -61,8 +61,8 @@ function breakEvenLine(question) {
   if (!hasSpread(bond)) return null;
   return el('p', {
     className: 'muted',
-    text: `${bond.label}, spread ${formatSpread(bond.spreadBp)}: ${breakEvenText(bond)}. More defaults `
-      + 'than that and the extra yield doesn\'t pay.',
+    text: `${bond.label}, spread ${formatSpread(bond.spreadBp)}: ${breakEvenText(bond)}. A higher `
+      + 'default rate would wipe out the extra yield.',
   });
 }
 
@@ -202,11 +202,7 @@ function bondCard(question, bond, index, onPick) {
   ]);
 
   function reveal(isBest, isPick) {
-    node.disabled = true;
-    node.classList.toggle('bond--best', isBest);
-    node.classList.toggle('bond--wrong', isPick && !isBest);
-    const tagText = [isBest ? 'Highest YTM' : '', isPick ? 'Your pick' : ''].filter(Boolean);
-    tags.replaceChildren(...tagText.map((text) => el('span', { className: 'tag', text })));
+    markPick({ node, tags, isBest, isPick, bestLabel: 'Highest YTM' });
     ytm.textContent = `YTM ${formatYield(bond.ytm)}`;
     note.textContent = bondNote(question, bond);
   }
@@ -360,7 +356,8 @@ function creditLine(outcomes) {
   const widest = corporates[widestIndex(corporates)];
   return `Spreads ran up to ${formatSpread(widest.spreadBp)} (${widest.rating}). Extra yield is pay for default `
     + 'risk, not a free lunch: if the issuer defaults, you lose far more than the spread earned. '
-    + `${breakEvenText(widest)}.`;
+    + `${breakEvenText(widest)}. Historically, BBB issuers default about 0.2% a year, so most of a spread pays `
+    + 'for risk and liquidity, not expected losses.';
 }
 
 function resultsScreen(nav, { outcomes }) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { YIELD_HUNTER, createYieldHunterRound, checkYieldHunter, yieldHunterResult } from '../src/game/yieldHunter.js';
 import { bondPrice, bondYield } from '../src/engine/bonds.js';
-import { isWholeBp } from './helpers.js';
+import { isWholeBp, assertClose } from './helpers.js';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i * 7919 + 5);
 const rounds = SEEDS.map((seed) => createYieldHunterRound(seed));
@@ -22,7 +22,7 @@ function approximateYield(bond) {
 }
 
 test('YIELD_HUNTER constants match the contract', () => {
-  assert.deepEqual({ ...YIELD_HUNTER }, { questions: 10, passMark: 7, secondsPerQuestion: 20 });
+  assert.deepEqual({ ...YIELD_HUNTER }, { questions: 10, passMark: 7, secondsPerQuestion: 20, lossGivenDefault: 0.6 });
 });
 
 test('deterministic per seed; different seeds differ; integer seed required', () => {
@@ -40,7 +40,7 @@ test('round shape: 5 sameIssuer then 5 credit questions; answer = highest ytm; p
       assert.equal(q.answer, indexOfMax(q.bonds.map((b) => b.ytm)));
       for (const b of q.bonds) {
         assert.deepEqual(Object.keys(b).sort(),
-          ['couponRate', 'currentYield', 'label', 'price', 'rating', 'spreadBp', 'years', 'ytm']);
+          ['breakEvenDefaultRate', 'couponRate', 'currentYield', 'label', 'price', 'rating', 'spreadBp', 'years', 'ytm']);
         assert.equal(b.price, bondPrice({ couponRate: b.couponRate, yieldRate: b.ytm, years: b.years }));
         assert.ok(Math.abs(bondYield({ price: b.price, couponRate: b.couponRate, years: b.years }) - b.ytm) < 1e-9);
         assert.equal(b.currentYield, (b.couponRate * 100) / b.price);
@@ -172,4 +172,21 @@ test('yieldHunterResult: 7 of 10 passes, 6 fails', () => {
 test('a broad seed range builds without hitting the redraw cap', () => {
   const seeds = [...Array.from({ length: 3000 }, (_, i) => i), 2 ** 31 - 1, 2 ** 32 - 1, -1, -123456789, 987654321];
   for (const seed of seeds) assert.equal(createYieldHunterRound(seed).length, 10, `seed ${seed}`);
+});
+
+test('breakEvenDefaultRate = spread / 60% loss given default; null for Treasuries and sameIssuer bonds', () => {
+  for (const round of rounds) {
+    for (const q of round) {
+      for (const b of q.bonds) {
+        if (b.spreadBp === null) assert.equal(b.breakEvenDefaultRate, null, b.label);
+        else assertClose(b.breakEvenDefaultRate, b.spreadBp / 10000 / 0.6, 1e-15, b.label);
+      }
+    }
+    assert.ok(round.slice(0, 5).every((q) => q.bonds.every((b) => b.breakEvenDefaultRate === null)));
+  }
+  // Example: +150 bp ≈ 2.5% a year (0.015 / 0.6 = 0.025).
+  const credit = rounds.flatMap((round) => round.slice(5)).flatMap((q) => q.bonds);
+  const bond150 = credit.find((b) => b.spreadBp === 150);
+  assertClose(bond150.breakEvenDefaultRate, 0.025, 1e-15);
+  assert.ok(credit.some((b) => b.rating === 'UST' && b.breakEvenDefaultRate === null));
 });

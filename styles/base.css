@@ -649,11 +649,11 @@ button.card:hover {
   opacity: 1;
 }
 
-.bond--best {
+.pick--best {
   border-color: var(--color-gain);
 }
 
-.bond--wrong {
+.pick--wrong {
   border-color: var(--color-loss);
 }
 
@@ -763,7 +763,7 @@ button.card:hover {
   gap: 0;
 }
 
-.bond--best .tag {
+.pick--best .tag {
   border-color: var(--color-gain);
 }
 
@@ -801,25 +801,6 @@ button.card:hover {
 .alloc__facts {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-}
-
-.alloc__controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.alloc__step {
-  min-width: var(--tap-min);
-  padding-inline: var(--space-3);
-  font-size: var(--text-lg);
-}
-
-.alloc__amount {
-  min-width: 3.5rem;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  text-align: center;
 }
 
 .btn[aria-disabled="true"] {
@@ -1028,43 +1009,6 @@ button.card:hover {
 /* Level 4: yield-curve chart. Series colours validated for the dark surface (CVD-separated);
    the next-date curve is also dashed, so identity never relies on colour alone. */
 
-.curve-chart {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.curve-chart__svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: var(--color-surface);
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.curve-chart__grid {
-  stroke: var(--color-surface-raised);
-  stroke-width: 1;
-}
-
-.curve-chart__axis {
-  stroke: var(--color-border);
-  stroke-width: 1;
-}
-
-.curve-chart__tick,
-.curve-chart__axis-title {
-  fill: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.curve-chart__axis-title {
-  font-family: var(--font-sans);
-}
-
 .curve-chart__line {
   fill: none;
   stroke-width: 2;
@@ -1122,6 +1066,338 @@ button.card:hover {
 .choice--steepener:hover,
 .choice--flattener:hover {
   border-color: var(--color-highlight);
+}
+
+/* Level 5: position choices (2 × 2, keys 1–4) and payoff diagram. One series, so no legend; the strike markers
+   and zero line are neutral inks, and the title names the mode in text, never by colour alone. */
+
+.choices--four {
+  grid-template-columns: 1fr 1fr;
+}
+
+.choice--position {
+  min-height: 4.5rem;
+  text-align: center;
+}
+
+.choice--position .choice__label {
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.choice--position:hover:not(:disabled) {
+  border-color: var(--color-highlight);
+}
+
+.choice:disabled {
+  cursor: default;
+}
+
+.choice__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+/* Shared chart parts (curve, payoff and P&L charts): figure, frame, grid, zero line, axes and ticks */
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.chart-frame {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.chart__grid {
+  stroke: var(--color-surface-raised);
+  stroke-width: 1;
+}
+
+.chart__axis {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.chart__zero {
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+
+.chart__tick,
+.chart__axis-title {
+  fill: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chart__axis-title {
+  font-family: var(--font-sans);
+}
+
+/* Shared boxed panel (quote ticket, Greeks dashboard, hedge controls) */
+
+.panel {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.payoff-chart__title {
+  font-weight: 700;
+  font-size: var(--text-lg);
+}
+
+.payoff-chart__strike {
+  stroke: var(--color-border);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.payoff-chart__strike-label {
+  fill: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.payoff-chart__line {
+  fill: none;
+  stroke: var(--color-series-now);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.payoff-chart__breakeven {
+  fill: var(--color-highlight);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.payoff-chart__breakeven-label {
+  fill: var(--color-highlight);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.payoff-chart__details summary {
+  padding: var(--space-3) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+/* Shared stepper (quote ticket, Greek Gym trades, hedge controls) */
+
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.stepper__label {
+  font-weight: 600;
+}
+
+.stepper__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.stepper__step {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.stepper__value {
+  min-width: 4.5rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: center;
+}
+
+.pip--skipped {
+  border-style: dashed;
+  border-color: var(--color-text-muted);
+}
+
+/* Level 3: DV01 by maturity bucket */
+
+.stats--buckets {
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+}
+
+.stats--buckets dd {
+  font-size: var(--text-xs);
+}
+
+.scenario-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Level 6: quote ticket */
+
+.ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ticket__quote {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* Level 7: Greeks dashboard with band bars. The band is a neutral fill; in/out is also stated in text. */
+
+.greeks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.greeks__caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.greek {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.greek__head,
+.greek__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.greek__label {
+  font-weight: 600;
+}
+
+.greek__value {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.greek__status {
+  color: var(--color-gain);
+  font-weight: 600;
+}
+
+.greek--out .greek__status {
+  color: var(--color-loss);
+}
+
+.band-bar {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.band-bar__track {
+  stroke: var(--color-border);
+  stroke-width: 2;
+}
+
+.band-bar__band {
+  fill: var(--color-surface-raised);
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+}
+
+.band-bar__target {
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+
+.band-bar__marker {
+  fill: var(--color-series-now);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.greek--out .band-bar__marker {
+  fill: var(--color-loss);
+}
+
+.trade-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.trade-panel .alloc__row {
+  align-items: flex-start;
+}
+
+/* Level 8: live P&L chart and attribution */
+
+.pnl-chart__limit {
+  stroke: var(--color-loss);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.pnl-chart__limit-label {
+  fill: var(--color-loss);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.pnl-chart__line {
+  fill: none;
+  stroke: var(--color-series-now);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.pnl-chart__dot {
+  fill: var(--color-series-now);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.news-flash {
+  border-color: var(--color-highlight);
+  font-weight: 700;
+}
+
+.hedge-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.hedge-controls__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 /* Motion preferences */

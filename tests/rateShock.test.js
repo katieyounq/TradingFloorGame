@@ -23,7 +23,9 @@ function toAllocation(amounts) {
 }
 
 test('RATE_SHOCK constants match the contract', () => {
-  assert.deepEqual({ ...RATE_SHOCK }, { budgetMm: 10, scenarioCount: 4, scenariosToPass: 3 });
+  assert.deepEqual({ ...RATE_SHOCK },
+    { budgetMm: 10, scenarioCount: 4, scenariosToPass: 3, dv01Buckets: ['cash', 2, 5, 10, 30] });
+  assert.ok(Object.isFrozen(RATE_SHOCK) && Object.isFrozen(RATE_SHOCK.dv01Buckets));
 });
 
 test('deterministic per seed; different seeds differ', () => {
@@ -32,12 +34,22 @@ test('deterministic per seed; different seeds differ', () => {
   assert.throws(() => createRateShockRound('x'), TypeError);
 });
 
-test('round shape: cash plus par 2/5/10/30y at the curve, scenarios +25, +50, -50 and a 100-150 bp stress', () => {
+const parallel = (bp) => ({ 0.25: bp, 2: bp, 5: bp, 10: bp, 30: bp });
+
+test('round shape: cash plus par 2/5/10/30y; scenarios bear steepener, +50, -50 and a 100-150 bp stress', () => {
   for (const round of rounds) {
     assert.deepEqual(round.instruments.map((i) => i.id), IDS);
     assert.equal(round.scenarios.length, RATE_SHOCK.scenarioCount);
-    assert.deepEqual(round.scenarios.slice(0, 3), [25, 50, -50]);
-    assert.ok(Number.isInteger(round.scenarios[3]) && round.scenarios[3] >= 100 && round.scenarios[3] <= 150);
+    assert.deepEqual(round.scenarios.map((sc) => sc.id), ['bearSteepener', 'up50', 'down50', 'stress']);
+    for (const sc of round.scenarios) assert.deepEqual(Object.keys(sc).sort(), ['id', 'label', 'shiftsBp']);
+    // Feb–Mar 2021 shape (contract): 3m 0, 2y +5, 5y +50, 10y +65, 30y +60.
+    assert.deepEqual(round.scenarios[0].shiftsBp, { 0.25: 0, 2: 5, 5: 50, 10: 65, 30: 60 });
+    assert.deepEqual(round.scenarios[1].shiftsBp, parallel(50));
+    assert.deepEqual(round.scenarios[2].shiftsBp, parallel(-50));
+    const stress = round.scenarios[3].shiftsBp[10];
+    assert.ok(Number.isInteger(stress) && stress >= 100 && stress <= 150);
+    assert.deepEqual(round.scenarios[3].shiftsBp, parallel(stress));
+    assert.equal(round.scenarios[3].label, `Stress +${stress} bp parallel`);
     assert.ok(round.lossLimit > 0 && round.dv01Limit > 0);
     assert.equal(round.yieldTarget, Math.round(round.yieldTarget * 10000) / 10000, 'target in whole bp');
     for (const instrument of round.instruments.slice(1)) {
@@ -101,6 +113,7 @@ test('calibration (300 seeds): the "obvious" all-30y portfolio fails the stress 
   for (const round of rounds) {
     const result = evaluateRateShock(round, { '30y': 10 });
     assert.equal(result.scenarios[3].withinLimit, false, 'stress');
+    assert.equal(result.scenarios[0].withinLimit, false, 'steepener');
     assert.equal(result.withinDv01Limit, false);
     assert.equal(result.score, 0);
     assert.equal(result.passed, false);
@@ -130,10 +143,11 @@ function passingAllocations(round) {
   return allAllocations().map((amounts) => {
     const yieldValue = amounts.reduce((sum, mm, i) => sum + mm * round.instruments[i].ytm, 0) / 10;
     const dv01Value = combine(amounts, (r) => r.stats.dv01);
-    const within = round.scenarios
-      .filter((_, s) => combine(amounts, (r) => r.scenarios[s].fullReprice) >= -round.lossLimit).length;
+    const withinBy = round.scenarios
+      .map((_, s) => combine(amounts, (r) => r.scenarios[s].fullReprice) >= -round.lossLimit);
+    const within = withinBy.filter(Boolean).length;
     const meets = yieldValue >= round.yieldTarget - 1e-12;
-    return { amounts, yieldValue, insideDv01: dv01Value <= round.dv01Limit, meets, within,
+    return { amounts, yieldValue, insideDv01: dv01Value <= round.dv01Limit, meets, within, withinBy,
       passed: meets && dv01Value <= round.dv01Limit && within >= 3 };
   });
 }
@@ -142,6 +156,21 @@ test('the loss limit decides: in most rounds some allocation meets the target in
   const sample = rounds.slice(0, 60);
   const decided = sample.filter((round) => passingAllocations(round).some((a) => a.meets && a.insideDv01 && a.within < 3));
   assert.ok(decided.length >= 0.8 * sample.length, `${decided.length} of ${sample.length}`);
+});
+
+test('calibration (300 seeds): in >= 25% of rounds some allocation meeting the target inside the DV01 limit passes +50 but fails the steepener', () => {
+  const decided = rounds.filter((round) => passingAllocations(round)
+    .some((a) => a.meets && a.insideDv01 && a.withinBy[1] && !a.withinBy[0])).length;
+  assert.ok(decided >= 0.25 * rounds.length, `${decided} of ${rounds.length}`);
+});
+
+test('calibration (300 seeds): no fixed allocation of the 1,001 passes in more than 60% of rounds', () => {
+  const passes = new Array(allAllocations().length).fill(0);
+  for (const round of rounds) {
+    passingAllocations(round).forEach((a, k) => { if (a.passed) passes[k] += 1; });
+  }
+  const worst = Math.max(...passes);
+  assert.ok(worst <= 0.6 * rounds.length, `best fixed allocation passes ${worst} of ${rounds.length}`);
 });
 
 test('no fixed allocation passes every round: all-5y, all-10y, 50/50 2y/10y, seed 0 best', () => {
@@ -160,19 +189,23 @@ test('no fixed allocation passes every round: all-5y, all-10y, 50/50 2y/10y, see
   }
 });
 
-test('scenario P&L = sum of shockPnl per holding; convexity estimate beats duration estimate', () => {
+test('scenario P&L = sum of shockPnl per holding, each shocked at its own tenor; convexity beats duration', () => {
   const round = rounds[0];
-  const result = evaluateRateShock(round, { '10y': 4, '30y': 6 });
+  const holdings = [['2y', 3], ['5y', 2], ['10y', 2], ['30y', 3]];
+  const result = evaluateRateShock(round, Object.fromEntries(holdings));
   result.scenarios.forEach((scenario, s) => {
-    assert.equal(scenario.shiftBp, round.scenarios[s]);
+    assert.deepEqual(
+      { id: scenario.id, label: scenario.label, shiftsBp: scenario.shiftsBp },
+      round.scenarios[s],
+    );
     for (const key of ['durationEst', 'convexityEst', 'fullReprice']) {
-      const expected = [['10y', 4], ['30y', 6]].reduce((sum, [id, mm]) => {
+      const expected = holdings.reduce((sum, [id, mm]) => {
         const instrument = round.instruments.find((i) => i.id === id);
         const face = (mm * 1e6 * 100) / instrument.price;
         const bond = { couponRate: instrument.couponRate, yieldRate: instrument.ytm, years: instrument.years };
-        return sum + shockPnl({ ...bond, face, shiftBp: scenario.shiftBp })[key];
+        return sum + shockPnl({ ...bond, face, shiftBp: scenario.shiftsBp[instrument.years] })[key];
       }, 0);
-      assertClose(scenario[key], expected, 1e-6, `${key} ${scenario.shiftBp}`);
+      assertClose(scenario[key], expected, 1e-6, `${key} ${scenario.id}`);
     }
     assert.ok(scenario.convexityEst > scenario.durationEst, 'long bonds have positive convexity');
     assert.equal(scenario.withinLimit, scenario.fullReprice >= -round.lossLimit);
@@ -200,16 +233,25 @@ test('portfolioStats: weighted yield and duration, summed DV01, validity', () =>
   assertClose(stats.yield, (two.ytm + ten.ytm) / 2, 1e-15);
   assertClose(stats.duration, (two.modDuration + ten.modDuration) / 2, 1e-12);
   assertClose(stats.dv01, 5 * two.dv01PerMm + 5 * ten.dv01PerMm, 1e-6);
+  assert.deepEqual(Object.keys(stats.dv01ByTenor).sort(), ['10', '2', '30', '5', 'cash']);
+  assertClose(stats.dv01ByTenor[2], 5 * two.dv01PerMm, 1e-6);
+  assertClose(stats.dv01ByTenor[10], 5 * ten.dv01PerMm, 1e-6);
+  assert.equal(stats.dv01ByTenor.cash, 0);
+  assert.equal(stats.dv01ByTenor[5], 0);
+  assert.equal(stats.dv01ByTenor[30], 0);
 
   const partial = portfolioStats(round, { '5y': 3 });
   assert.equal(partial.valid, false, 'not fully invested');
   assert.equal(partial.totalMm, 3);
   assert.ok(partial.dv01 > 0);
-  assert.deepEqual(portfolioStats(round, {}),
-    { valid: false, totalMm: 0, yield: 0, dv01: 0, duration: 0, meetsYieldTarget: false, withinDv01Limit: true });
+  assert.deepEqual(portfolioStats(round, {}), {
+    valid: false, totalMm: 0, yield: 0, dv01: 0, duration: 0, meetsYieldTarget: false, withinDv01Limit: true,
+    dv01ByTenor: { cash: 0, 2: 0, 5: 0, 10: 0, 30: 0 },
+  });
 
   const invalid = {
     valid: false, totalMm: null, yield: null, dv01: null, duration: null, meetsYieldTarget: null, withinDv01Limit: null,
+    dv01ByTenor: null,
   };
   assert.deepEqual(portfolioStats(round, { '2y': 11, cash: -1 }), invalid, 'negative');
   assert.deepEqual(portfolioStats(round, { '2y': 9.5, cash: 0.5 }), invalid, 'not whole $mm');
@@ -296,4 +338,28 @@ test('portfolio DV01 converts market value to face: $10mm of bills (priced below
 test('a broad seed range builds without hitting the redraw cap', () => {
   const seeds = [...Array.from({ length: 200 }, (_, i) => i * 21474836), 2 ** 31 - 1, 2 ** 32 - 1, -1, -987654321];
   for (const seed of seeds) assert.equal(createRateShockRound(seed).instruments.length, 5, `seed ${seed}`);
+});
+
+test('dv01ByTenor sums to dv01 for every allocation; each bucket is that holding converted to face', () => {
+  for (const round of rounds.slice(0, 20)) {
+    for (const amounts of allAllocations().filter((_, i) => i % 17 === 0)) {
+      const stats = portfolioStats(round, toAllocation(amounts));
+      const buckets = Object.values(stats.dv01ByTenor);
+      assertClose(buckets.reduce((a, b) => a + b, 0), stats.dv01, 1e-9);
+      round.instruments.forEach((instrument, i) => {
+        const key = instrument.id === 'cash' ? 'cash' : instrument.years;
+        assertClose(stats.dv01ByTenor[key], amounts[i] * (100 / instrument.price) * instrument.dv01PerMm, 1e-9);
+      });
+    }
+  }
+});
+
+test('the steepener hurts a long-end portfolio more than +50 bp parallel, and a 2y portfolio less', () => {
+  for (const round of rounds.slice(0, 50)) {
+    const long = evaluateRateShock(round, { '10y': 5, '30y': 5 }).scenarios;
+    assert.ok(long[0].fullReprice < long[1].fullReprice, 'long end: steepener worse');
+    const short = evaluateRateShock(round, { '2y': 10 }).scenarios;
+    assert.ok(short[0].fullReprice > short[1].fullReprice, '2y: steepener milder (+5 bp vs +50 bp)');
+    assert.equal(evaluateRateShock(round, { cash: 10 }).scenarios[0].fullReprice, 0, 'bills unchanged (3m +0)');
+  }
 });

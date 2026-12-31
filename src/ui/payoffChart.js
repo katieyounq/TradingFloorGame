@@ -6,42 +6,20 @@
  * The only arithmetic here is chart geometry (scaling to pixels and choosing tick marks); values are shown as given.
  */
 import { el } from './dom.js';
-import { formatIndexLevel, formatIndexPoints } from './format.js';
+import { svg, axisTicks } from './svg.js';
+import { formatIndexLevel, formatIndexPoints, formatTick } from './format.js';
 import { dataTable } from './table.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDTH = 340;
 const HEIGHT = 220;
 const MARGIN = { top: 30, right: 14, bottom: 40, left: 50 };
 const MAX_TABLE_ROWS = 9;
-const TITLES = { payoff: 'Payoff at expiry', profit: 'Profit including premium' };
+const LABEL_EDGE = 26; // half a strike label's width, so labels near the ends stay inside the frame
+const BE_LABEL_EDGE = 40; // half a breakeven label's width ("BE 5,401.63")
+/** Chart titles by mode; levels import them so prompts and charts use the same words. */
+export const PAYOFF_TITLES = { payoff: 'Payoff at expiry', profit: 'Profit including premium' };
 const Y_LABELS = { payoff: 'Payoff (index points)', profit: 'Profit (index points)' };
 let chartCount = 0;
-
-function svg(tag, attrs = {}, text) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-/** Round tick step (1, 2 or 5 × a power of ten) giving at most `count` intervals over the span. */
-function niceStep(span, count) {
-  const raw = span / count;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  return [1, 2, 5, 10].map((m) => m * power).find((step) => step >= raw);
-}
-
-/** Axis range padded to whole ticks, plus the ticks. */
-function axis(lo, hi, count) {
-  const span = hi - lo || Math.abs(hi) || 1;
-  const step = niceStep(span, count);
-  const min = Math.floor(lo / step) * step;
-  const max = Math.ceil(hi / step) * step;
-  const ticks = [];
-  for (let t = min; t <= max + step / 1e6; t += step) ticks.push(Math.round(t / step) * step);
-  return { min, max: max > min ? max : min + step, ticks };
-}
 
 /** Indexes of the rows for the text table: every point if few, else evenly spaced points plus each strike. */
 function tableRows(spots, strikes) {
@@ -57,59 +35,61 @@ function tableRows(spots, strikes) {
 
 /**
  * mode: 'payoff' | 'profit'; spots: index levels (ascending); values: payoff or profit in index points at each spot;
- * strikes: strike levels to mark; xLabel: x-axis title (e.g. "TFX 500 at expiry"). Returns a <figure>.
+ * strikes: strike levels to mark; xLabel: x-axis title (e.g. "TFX 500 at expiry"); breakevens: index levels to mark
+ * on the zero line (profit mode, shown after the answer; from the contract). Returns a <figure>.
  */
-export function payoffChart({ mode, spots, values, strikes, xLabel }) {
+export function payoffChart({ mode, spots, values, strikes, xLabel, breakevens = [] }) {
   chartCount += 1;
   const titleId = `payoff-chart-title-${chartCount}`;
-  const chartTitle = TITLES[mode];
+  const chartTitle = PAYOFF_TITLES[mode];
   const plotW = WIDTH - MARGIN.left - MARGIN.right;
   const plotH = HEIGHT - MARGIN.top - MARGIN.bottom;
-  const xAxis = axis(spots[0], spots[spots.length - 1], 4);
+  const xAxis = axisTicks(spots[0], spots[spots.length - 1], 4);
   xAxis.min = spots[0];
   xAxis.max = spots[spots.length - 1];
   xAxis.ticks = xAxis.ticks.filter((t) => t >= xAxis.min && t <= xAxis.max);
-  const yAxis = axis(Math.min(0, ...values), Math.max(0, ...values), 4);
+  const yAxis = axisTicks(Math.min(0, ...values), Math.max(0, ...values), 4);
   const x = (spot) => MARGIN.left + (plotW * (spot - xAxis.min)) / (xAxis.max - xAxis.min);
   const y = (value) => MARGIN.top + plotH * (1 - (value - yAxis.min) / (yAxis.max - yAxis.min));
 
   const strikeText = strikes.map(formatIndexLevel).join(' and ');
   const root = svg('svg', {
     viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
-    class: 'payoff-chart__svg',
+    class: 'chart-frame',
     role: 'img',
     'aria-labelledby': titleId,
   });
   root.append(svg('title', { id: titleId },
-    `${chartTitle}: ${Y_LABELS[mode]} against ${xLabel}, strike${strikes.length === 1 ? '' : 's'} ${strikeText}. `
+    `${chartTitle}: ${Y_LABELS[mode]} against ${xLabel}, strike${strikes.length === 1 ? '' : 's'} ${strikeText}`
+    + `${breakevens.length ? `, breakeven ${breakevens.map(formatIndexLevel).join(' and ')}` : ''}. `
     + 'Values are in the table below the chart.'));
 
   // Grid, y ticks and x ticks (recessive).
   for (const tick of yAxis.ticks) {
     root.append(
       svg('line', {
-        class: tick === 0 ? 'payoff-chart__zero' : 'payoff-chart__grid',
+        class: tick === 0 ? 'chart__zero' : 'chart__grid',
         x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: y(tick), y2: y(tick),
       }),
-      svg('text', { class: 'payoff-chart__tick', x: MARGIN.left - 6, y: y(tick) + 4, 'text-anchor': 'end' },
-        formatIndexLevel(tick)),
+      svg('text', { class: 'chart__tick', x: MARGIN.left - 6, y: y(tick) + 4, 'text-anchor': 'end' },
+        formatTick(tick)),
     );
   }
   for (const tick of xAxis.ticks) {
     root.append(svg('text', {
-      class: 'payoff-chart__tick', x: x(tick), y: HEIGHT - MARGIN.bottom + 16, 'text-anchor': 'middle',
+      class: 'chart__tick', x: x(tick), y: HEIGHT - MARGIN.bottom + 16, 'text-anchor': 'middle',
     }, formatIndexLevel(tick)));
   }
   root.append(
     svg('line', {
-      class: 'payoff-chart__axis',
+      class: 'chart__axis',
       x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: HEIGHT - MARGIN.bottom, y2: HEIGHT - MARGIN.bottom,
     }),
     svg('text', {
-      class: 'payoff-chart__axis-title', x: MARGIN.left + plotW / 2, y: HEIGHT - 6, 'text-anchor': 'middle',
+      class: 'chart__axis-title', x: MARGIN.left + plotW / 2, y: HEIGHT - 6, 'text-anchor': 'middle',
     }, xLabel),
     svg('text', {
-      class: 'payoff-chart__axis-title',
+      class: 'chart__axis-title',
       x: -(MARGIN.top + plotH / 2),
       y: 12,
       'text-anchor': 'middle',
@@ -120,16 +100,28 @@ export function payoffChart({ mode, spots, values, strikes, xLabel }) {
   // Strike markers: dashed verticals; labels alternate rows so close strikes don't collide.
   strikes.forEach((strike, i) => {
     const sx = x(strike);
+    const labelX = Math.min(Math.max(sx, LABEL_EDGE), WIDTH - LABEL_EDGE); // keep the label inside the frame
     root.append(
       svg('line', { class: 'payoff-chart__strike', x1: sx, x2: sx, y1: MARGIN.top, y2: HEIGHT - MARGIN.bottom }),
       svg('text', {
-        class: 'payoff-chart__strike-label', x: sx, y: MARGIN.top - 6 - (i % 2) * 12, 'text-anchor': 'middle',
+        class: 'payoff-chart__strike-label', x: labelX, y: MARGIN.top - 6 - (i % 2) * 12, 'text-anchor': 'middle',
       }, `K ${formatIndexLevel(strike)}`),
     );
   });
 
   const points = spots.map((spot, i) => `${x(spot)},${y(values[i])}`).join(' ');
   root.append(svg('polyline', { class: 'payoff-chart__line', points }));
+
+  // Breakevens: ringed dots on the zero line with their level just below it.
+  breakevens.forEach((level) => {
+    const bx = x(level);
+    const labelX = Math.min(Math.max(bx, BE_LABEL_EDGE), WIDTH - BE_LABEL_EDGE);
+    const dot = svg('circle', { class: 'payoff-chart__breakeven', cx: bx, cy: y(0), r: 5 });
+    dot.append(svg('title', {}, `Breakeven ${formatIndexLevel(level)}`));
+    root.append(dot, svg('text', {
+      class: 'payoff-chart__breakeven-label', x: labelX, y: y(0) + 16, 'text-anchor': 'middle',
+    }, `BE ${formatIndexLevel(level)}`));
+  });
 
   const rows = tableRows(spots, strikes).map((i) => [
     { text: formatIndexLevel(spots[i]) },
@@ -144,7 +136,7 @@ export function payoffChart({ mode, spots, values, strikes, xLabel }) {
     rows,
   });
 
-  return el('figure', { className: 'payoff-chart' }, [
+  return el('figure', { className: 'chart' }, [
     el('figcaption', { className: `payoff-chart__title payoff-chart__title--${mode}`, text: chartTitle }),
     root,
     el('details', { className: 'payoff-chart__details' }, [
