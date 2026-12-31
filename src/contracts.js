@@ -117,7 +117,7 @@
  *   Question also has oldPrice32 / newPrice32 (toThirtySeconds strings).
  *
  * src/game/yieldHunter.js (Level 2)
- *   YIELD_HUNTER: { questions: 10, passMark: 7, secondsPerQuestion: 20 }
+ *   YIELD_HUNTER: { questions: 10, passMark: 7, secondsPerQuestion: 20, lossGivenDefault: 0.6 }
  *   createYieldHunterRound(seed) -> Question[]
  *     Question = {
  *       kind: 'sameIssuer' | 'credit',
@@ -140,7 +140,7 @@
  *   yieldHunterResult(results) -> { correct, total, passed }
  *
  * src/game/rateShock.js (Level 3)
- *   RATE_SHOCK: { budgetMm: 10, scenarioCount: 4, scenariosToPass: 3 }
+ *   RATE_SHOCK: { budgetMm: 10, scenarioCount: 4, scenariosToPass: 3, dv01Buckets: ['cash', 2, 5, 10, 30] }
  *   createRateShockRound(seed) -> Round = {
  *     curve,
  *     instruments: [{ id, label, years, couponRate, price, ytm, modDuration, convexity, dv01PerMm }]
@@ -221,7 +221,7 @@
  *     S(t+dt) = S(t) · exp((drift − ½σ²)dt + σ√dt·Z). Realism: index vol 12–35%.
  *
  * src/game/payoffPuzzle.js (Level 5)
- *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20 }
+ *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20, singles: 5 }   // Q1–singles are single options
  *   createPayoffRound(seed) -> Question[] = { mode: 'payoff' | 'profit', spots: number[], values: number[],
  *     strikes: number[], choices: [4 × { label, legs }], answer: index }
  *     Labels are worded by the engine with thousands separators (e.g. "Bull call spread: long 4,400 call, short
@@ -242,7 +242,7 @@
  *     quotes worth under 5 points are redrawn)
  *     Options: 2–8 weeks, strikes 90–110% of spot in 5% steps, spot ~5,000, ATM vol 12–35% with skewVol (skew 0.3–0.8).
  *     market.vol = model vol; true vol (hidden) = model vol + g, g ~ Normal(0, σgap) truncated at ±2.5σgap, σgap 1.0–2.5
- *     vol points (higher for out-of-the-money and short-dated). uncertainty = vega (points per vol point) × σgap,
+ *     vol points (higher the further the strike is from the money, either side, and the shorter the expiry). uncertainty = vega (points per vol point) × σgap,
  *     shown as "±1 s.d.".
  *   resolveQuote(quote, bid, ask) -> { customer: 'informed' | 'uninformed' | null, side: 'buys' | 'sells' | null,
  *     price, trueValue, edge, pnl, halfSpread, spreadToUncertainty }   // halfSpread = (ask − bid)/2 points;
@@ -253,8 +253,9 @@
  *     edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
  *     Deterministic per quote. Expected pass rates (simulation): h/u 0 -> ~28%, 0.5–0.75 -> ~75%,
  *     1.0 -> ~59%, 1.5 -> ~14%: the sensible half-spread is about ½–¾ of the uncertainty.
- *   quoteResult(results) -> { pnl, traded, total, tradedShare, passed, score }   // passed = pnl > 0 && tradedShare
- *     >= 0.6; score = passed ? traded : 0 (stored best)
+ *   quoteResult(results) -> { pnl, traded, total, tradedShare, profitable, tradedEnough, passed, score }
+ *     profitable = pnl > 0; tradedEnough = tradedShare >= passTradedShare; passed = both; score = passed ? traded : 0.
+ *     Accepts a partial results list (for live display).
  *
  * src/game/greekGym.js (Level 7)
  *   GREEK_GYM: { steps: 12, passSteps: 10 }
@@ -269,7 +270,8 @@
  *   positionGreeks(round, position, step) -> { delta (index units), gamma (index units per point),
  *     vega ($ per vol point), theta ($ per day) }   // option days shrink with step
  *   bandCheck(round, greeks) -> { delta, gamma, vega, all }   // |greek − target| <= band
- *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, passed, score }   // score = inBandSteps
+ *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, perStep: boolean[], passed, score }
+ *     score = inBandSteps; accepts a partial list (perStep has one entry per step played) for live display.
  *     The check for step i uses the position held through the move from step i to i + 1, with Greeks after the move
  *     (so a static hedge drifts out). passed = inBandSteps >= passSteps. Calibrated: doing nothing fails; every step
  *     has a reachable in-band position.
@@ -291,18 +293,22 @@
  *     hedges may be fractional, the benchmark uses whole units; breaches checked at every step from 0; strike
  *     rounded to 25; r 2–5%, q 1–2%.
  *   hedgeOutcome(round, hedges: number[], uptoStep = last) -> { pnl, attribution: { delta, gamma, theta, vega,
- *     costs, residual }, worstPnl, breached, optionValue (points per option at uptoStep) }
+ *     costs, residual }, worstPnl, breached, withinBudget, optionValue (points per option at uptoStep),
+ *     pnlSeries: number[] (P&L after each step 0..uptoStep) }
+ *     hedges may be a partial list (length uptoStep + 1) while the round is being played. withinBudget =
+ *     |costs| <= round.costBudget.
  *     hedges[i] = index units held after the decision at step i. Attribution per step from Greeks at the start of
  *     the step; residual closes the identity exactly (sum = pnl). breached = worstPnl < −riskLimit.
  *   benchmarkHedges(round) -> number[]   // delta-hedge once at the start of each day, hold until the next
  *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed, score }   // costBudget = round.costBudget;
  *     score = passed ? 1 : 0 (stored best);
- *     passed = !breached && |outcome.attribution.costs| <= costBudget. Benchmark P&L is shown for information only.
+ *     passed = !breached && outcome.withinBudget. Benchmark P&L is shown for information only.
  *     Targets over 5,000 rounds: threshold rehedge (|Δ error| >= 1) >= 75% and >= daily + 4 points;
  *     daily 65–75%; hedge once <= 55%; every step <= 25%; no hedge <= 30%. Measured at $11,000: 77.1 / 72.2 / 53.5 /
  *     15.5 / 28.4.
  *
- * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve) are capped at 10,000 attempts and
+ * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve, createPayoffRound, createQuoteRound,
+ * createGreekGymRound, resolveQuote, createHedgeRound) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
  * settings; the UI shows a friendly error screen for it.
  *
