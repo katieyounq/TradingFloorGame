@@ -310,7 +310,7 @@
  *     15.5 / 28.4.
  *
  * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve, createPayoffRound, createQuoteRound,
- * createGreekGymRound, resolveQuote, createHedgeRound) are capped at 10,000 attempts and
+ * createGreekGymRound, resolveQuote) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
  * settings; the UI shows a friendly error screen for it.
  *
