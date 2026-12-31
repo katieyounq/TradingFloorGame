@@ -326,8 +326,11 @@
  * ---------------------------------------------------------------------------------------------------------------
  * Options desk details:
  *   hedgeStep adds breakEvenMove: index points per day at which the short option's gamma loss equals its theta,
- *     √(2·|theta| / |gamma|) with theta per day and gamma per point (null at expiry).
- *   hedgeResult adds realisedVol and impliedVol (decimals; realised from the path's log returns, annualised).
+ *     √(2·|theta| / |gamma|) with theta per day and gamma per point (null at expiry or when gamma is 0). For an ATM
+ *     option it stays close to one day's 1 s.d. move S·σ/√365 throughout (exactly that when r = q = 0); it does NOT
+ *     generally shrink toward expiry.
+ *   hedgeResult adds realisedVol (zero-mean estimator √(Σ r² / T) on the path's log returns, T in calendar years)
+ *     and impliedVol (the round's starting implied vol, before any shift).
  *   Quote adds uncertaintyVolPoints (= sigmaGap); resolveQuote adds trueVol (decimal).
  *
  * src/game/finalExam.js — one simulated trading day
