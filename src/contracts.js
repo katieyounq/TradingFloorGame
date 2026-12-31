@@ -1,7 +1,9 @@
 /**
  * Shared API for the game engine and interface.
  *
- * The UI imports engine and game functions ONLY from this file.
+ * The UI imports engine and game functions ONLY from this file. Engine functions documented here but not
+ * re-exported at the bottom (e.g. bondPrice, dv01, bsPrice, bsGreeks) are engine-internal: game modules and
+ * tests import them directly; the UI never needs them.
  *
  * Units used everywhere:
  *   - rates and yields: decimals (0.05 = 5%)
@@ -376,25 +378,23 @@
  * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve, createPayoffRound, createQuoteRound,
  * createGreekGymRound, resolveQuote) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
- * settings; the UI shows a friendly error screen for it.
+ * settings; the UI shows a friendly error screen if it ever happens.
  *
  * The UI owns the countdown display and timers; it calls checkAnswer(question, null) when time runs out.
  */
 
-export { bondPrice, bondYield, currentYield, macaulayDuration, modifiedDuration, convexity, dv01, shockPnl, toThirtySeconds }
-  from './engine/bonds.js';
-export { TENORS, curveYield, spread2s10s, curveTradeLegs, curveTradePnl } from './engine/curve.js';
+export { toThirtySeconds } from './engine/bonds.js';
+export { TENORS, spread2s10s } from './engine/curve.js';
 export { PRICE_CHECK, createPriceCheckRound, checkAnswer, checkSizing, roundResult } from './game/priceCheck.js';
 export { YIELD_HUNTER, createYieldHunterRound, checkYieldHunter, yieldHunterResult } from './game/yieldHunter.js';
 export { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } from './game/rateShock.js';
 export { CURVE_TRADER, createCurveTraderRound, resolveCurveTrade, curveTraderResult } from './game/curveTrader.js';
 export { SOURCE as CURVE_DATA_SOURCE } from '../data/treasury_curves.js';
 export { loadProgress, saveProgress, recordResult, isDeskUnlocked, recordExam } from './game/progress.js';
-export { bsPrice, bsGreeks, payoffAt, profitAt, skewVol } from './engine/options.js';
 export { INDEX } from './sim/index.js';
 export { PAYOFF_PUZZLE, createPayoffRound, checkPayoff, payoffResult } from './game/payoffPuzzle.js';
 export { PRICE_OPTION, createQuoteRound, resolveQuote, quoteResult } from './game/priceOption.js';
 export { GREEK_GYM, createGreekGymRound, positionGreeks, bandCheck, greekGymResult } from './game/greekGym.js';
-export { HEDGE_OR_DIE, createHedgeRound, hedgeStep, hedgeOutcome, benchmarkHedges, hedgeResult } from './game/hedgeOrDie.js';
+export { HEDGE_OR_DIE, createHedgeRound, hedgeStep, hedgeOutcome, hedgeResult } from './game/hedgeOrDie.js';
 export { FINAL_EXAM, createExamDay, startExam, currentEvent, decide, markBook, buildQuiz, examResult }
   from './game/finalExam.js';
