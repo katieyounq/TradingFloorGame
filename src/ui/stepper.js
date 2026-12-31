@@ -4,16 +4,17 @@
  * The value is UI state; what it means (a price on the tick, a quantity) is up to the caller's format().
  */
 import { el } from './dom.js';
+import { termHelp } from './termHelp.js';
 
 /**
  * label: what is set ("Bid"); value: starting whole number; steps: whole-number step sizes, smallest first;
  * stepLabel(step) -> text for a step ("0.05"); format(value) -> text; limits() -> { min, max } (read on every
  * change, so limits can depend on other controls); onChange(value); labelHidden: keep the label for screen readers
- * only (when a visible name is next to it). Returns { node, get(), set(value), refresh() }.
+ * only (when a visible name is next to it); term: optional glossary id for a "?" after a visible label. Returns { node, get(), set(value), refresh() }.
  */
 export function createStepper({
   label, value, steps = [1], stepLabel = String, format = String, limits = () => ({}), onChange = () => {},
-  labelHidden = false,
+  labelHidden = false, term = null,
 }) {
   let current = value;
   const output = el('output', { className: 'stepper__value', attrs: { 'aria-live': 'off' } });
@@ -43,7 +44,9 @@ export function createStepper({
   const minus = [...steps].reverse().map((size) => control(-size, size));
   const plus = steps.map((size) => control(size, size));
   const node = el('div', { className: 'stepper', attrs: { role: 'group', 'aria-label': label } }, [
-    el('span', { className: labelHidden ? 'visually-hidden' : 'stepper__label', text: label }),
+    el('span', { className: labelHidden ? 'visually-hidden' : 'stepper__label' }, [
+      label, term && !labelHidden ? termHelp(term) : null,
+    ]),
     el('div', { className: 'stepper__controls' }, [...minus, output, ...plus]),
   ]);
 

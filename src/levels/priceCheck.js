@@ -6,6 +6,7 @@
 import { PRICE_CHECK, createPriceCheckRound, checkAnswer, checkSizing, roundResult } from '../contracts.js';
 import { el, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termHelp, termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { statItem } from '../ui/stats.js';
@@ -22,6 +23,30 @@ const LEVEL = 1;
 const DESK = 'bonds';
 const KEY_CHOICES = { ArrowUp: 'up', ArrowDown: 'down', u: 'up', U: 'up', d: 'down', D: 'down' };
 const SIZING_KEYS = { 1: 0, 2: 1, 3: 2 };
+
+/** The lesson's "How to read this" box, exactly as in docs/spec/glossary.md. */
+const HOW_TO_READ = {
+  title: 'How to read a bond price',
+  lines: [
+    { lead: 'Prices are per 100 of face:', text: 'what the bond costs for every $100 it repays at maturity. To get '
+      + 'dollars, take price ÷ 100 × face: 99.5 on $1mm face is $995,000.', terms: ['face'] },
+    { lead: 'A point', text: 'is 1 on that scale, i.e. 1% of face: $10,000 on $1mm.', terms: ['point'] },
+    { lead: 'Treasuries are quoted in 32nds of a point:', text: '99-16 means 99 + 16/32 = 99.5, and a "+" adds half '
+      + 'a 32nd (99-16+ = 99.515625). One 32nd on $1mm is $312.50.', terms: ['thirty-seconds'] },
+    { lead: 'Yields move in basis points (bp):', text: '1 bp = 0.01%.', terms: ['basis-point'] },
+    { lead: 'DV01', text: 'is the dollars a position makes when its yield falls 1 bp.', terms: ['dv01'] },
+    { lead: 'Size P&L either way:', text: 'price change × face ÷ 100, or DV01 × bp moved.', terms: ['pnl'] },
+  ],
+  example: {
+    text: 'You are long $1mm face of a 30-year Treasury at 99-16, and its DV01 is about $1,500 per bp. Its yield '
+      + 'rises 5 bp, and the price falls about 24/32 (0.75 points) to 98-24.',
+    lines: [
+      'Way 1: 0.75 × $1mm ÷ 100 = $7,500 lost.',
+      'Way 2: $1,500 × 5 bp = $7,500 lost.',
+      'Both give the same answer.',
+    ],
+  },
+};
 
 function bondLabel(bond) {
   return `${bond.years}-year Treasury, ${formatCoupon(bond.couponRate)} coupon`;
@@ -43,18 +68,23 @@ function lessonScreen(nav) {
     eyebrow: 'Level 1 · Bond desk',
     title: 'Price Check',
     points: [
-      'Yields up, prices down. Yields down, prices up. Always opposite.',
-      'Why: a bond pays a fixed coupon. When new bonds yield more, yours is worth less, so its price falls.',
-      'Yields move in basis points: 1 basis point (bp) = 0.01%.',
-      'Longer maturity, bigger move: on $1mm, 1 bp is worth about $200 on a 2-year, $450 on a 5-year, $850 on a '
-        + '10-year and $1,500–2,500 on a 30-year.',
-      'Treasury prices are quoted per 100 face in 32nds: 99-24 = 99 + 24/32, and a + adds half a 32nd '
-        + '(99-24+ = 99.765625).',
+      { text: 'Yields up, prices down. Yields down, prices up. Always opposite.', terms: ['yield', 'price-yield'] },
+      { text: 'Why: a bond pays a fixed coupon. When new bonds yield more, yours is worth less, so its price falls.',
+        terms: ['bond', 'coupon'] },
+      { text: 'Yields move in basis points: 1 basis point (bp) = 0.01%.', terms: ['basis-point'] },
+      { text: 'Longer maturity, bigger move: on $1mm, 1 bp is worth about $200 on a 2-year, $450 on a 5-year, $850 on '
+        + 'a 10-year and $1,500–2,500 on a 30-year.', terms: ['maturity', 'mm'] },
+      { text: 'Treasury prices are quoted per 100 face in 32nds: 99-24 = 99 + 24/32, and a + adds half a 32nd '
+        + '(99-24+ = 99.765625).', terms: ['treasury', 'price-per-100', 'thirty-seconds'] },
     ],
-    callout: `You're long ${face} face of a Treasury. The yield moves: call the price, ▲ or ▼. `
-      + `${PRICE_CHECK.questions} calls, ${PRICE_CHECK.secondsPerQuestion} seconds each, `
-      + `${PRICE_CHECK.passMark} right to pass. Bonus: on the last ${PRICE_CHECK.sizingQuestions}, `
-      + 'also size the P&L.',
+    explainer: HOW_TO_READ,
+    callout: {
+      text: `You're long ${face} face of a Treasury. The yield moves: call the price, ▲ or ▼. `
+        + `${PRICE_CHECK.questions} calls, ${PRICE_CHECK.secondsPerQuestion} seconds each, `
+        + `${PRICE_CHECK.passMark} right to pass. Bonus: on the last ${PRICE_CHECK.sizingQuestions}, `
+        + 'also size the P&L.',
+      terms: ['long-short'],
+    },
     actionLabel: 'Start round',
     onAction: () => nav.go('priceCheck.round'),
     onBack: () => goToDesk(nav, DESK),
@@ -96,7 +126,7 @@ function roundScreen(nav) {
       className: 'sizing__prompt',
       text: `Bonus: how big is the P&L on ${formatFace(PRICE_CHECK.face)}, up or down?`,
     }),
-    el('p', { className: 'muted', text: 'Hint: DV01 (about $ per bp) × bp moved.' }),
+    el('p', { className: 'muted' }, ['Hint: DV01 (about $ per bp) × bp moved.', termHelp('dv01')]),
     sizingButtons,
   ]);
   const reveal = el('div', { className: 'reveal' });
@@ -197,20 +227,28 @@ function roundScreen(nav) {
         statItem({
           label: 'Price per 100',
           value: `${formatPrice(question.oldPrice)} → ${formatPrice(question.newPrice)}`,
+          term: 'price-per-100',
         }),
-        statItem({ label: 'In 32nds', value: `${question.oldPrice32} → ${question.newPrice32}` }),
+        statItem({
+          label: 'In 32nds', value: `${question.oldPrice32} → ${question.newPrice32}`, term: 'thirty-seconds',
+        }),
         statItem({
           label: 'Change',
           value: formatPoints(result.priceChange),
           tone: result.priceChange < 0 ? 'loss' : 'gain',
+          term: 'point',
         }),
         statItem({
           label: `P&L on ${face}`,
           value: formatSignedDollars(result.pnl),
           tone: result.pnl < 0 ? 'loss' : 'gain',
+          term: 'pnl',
         }),
-          statItem({ label: 'DV01 (≈)', value: `${formatDollars(result.dollarsPerBp)} per bp on ${face}` }),
+          statItem({
+            label: 'DV01 (≈)', value: `${formatDollars(result.dollarsPerBp)} per bp on ${face}`, term: 'dv01',
+          }),
         ]),
+        termRow(['basis-point', 'face', 'mm']),
       ],
     });
     reveal.replaceChildren(...block.children);
@@ -312,8 +350,13 @@ function resultsScreen(nav, { outcomes }) {
         value: `${formatSignedDollars(biggest.result.pnl)} (${biggest.question.bond.years}-year, `
           + `${formatBp(biggest.question.moveBp)})`,
         tone: biggest.result.pnl < 0 ? 'loss' : 'gain',
+        term: 'pnl',
       },
-      { label: 'P&L sizing (not needed to pass)', value: `Bonus ${summary.bonus}/${PRICE_CHECK.sizingQuestions}` },
+      {
+        label: 'P&L sizing (not needed to pass)',
+        value: `Bonus ${summary.bonus}/${PRICE_CHECK.sizingQuestions}`,
+        term: 'dv01',
+      },
       { label: 'Best score', value: `${best}/${summary.total}` },
     ],
     debrief: [maturityLine(outcomes), missesLine(outcomes), sizingDebrief(outcomes)].filter(Boolean),

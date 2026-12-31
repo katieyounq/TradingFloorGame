@@ -10,6 +10,7 @@ import {
 } from '../contracts.js';
 import { el, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { createCountdown } from '../ui/countdown.js';
@@ -146,12 +147,14 @@ function lessonScreen(nav) {
     eyebrow: 'Level 2 · Bond desk',
     title: 'Yield Hunter',
     points: [
-      'Coupon: the fixed interest a bond pays, as a % of 100 face.',
-      'Current yield = coupon ÷ price. Yield to maturity (YTM) also counts the gain or loss as the price '
-        + 'moves to 100 at maturity.',
-      'A bond priced below 100 (a discount) has a YTM above its coupon; above 100 (a premium), below it.',
-      'A corporate bond yields the Treasury yield at its maturity plus a credit spread (in bp). The spread pays '
-        + 'you for default risk: it is not free money.',
+      { text: 'Coupon: the fixed interest a bond pays, as a % of 100 face.', terms: ['coupon', 'face'] },
+      { text: 'Current yield = coupon ÷ price. Yield to maturity (YTM) also counts the gain or loss as the price '
+        + 'moves to 100 at maturity.', terms: ['current-yield', 'ytm'] },
+      { text: 'A bond priced below 100 (a discount) has a YTM above its coupon; above 100 (a premium), below it.',
+        terms: ['par', 'discount-premium'] },
+      { text: 'A corporate bond yields the Treasury yield at its maturity plus a credit spread (in bp). The spread '
+        + 'pays you for default risk: it is not free money.',
+      terms: ['corporate-bond', 'credit-spread', 'default', 'basis-point'] },
     ],
     callout: `Pick the bond with the highest YTM. ${YIELD_HUNTER.questions} picks, `
       + `${YIELD_HUNTER.secondsPerQuestion} seconds each, ${YIELD_HUNTER.passMark} right to pass. Keys 1, 2, 3.`,
@@ -280,7 +283,12 @@ function roundScreen(nav) {
       correct: result.correct,
       timedOut: choice === null,
       why,
-      extra: [breakEvenLine(question)],
+      extra: [
+        breakEvenLine(question),
+        termRow(question.kind === 'credit'
+          ? ['ytm', 'credit-spread', 'yield-curve', 'rating', 'break-even-default-rate', 'loss-given-default']
+          : ['ytm', 'current-yield', 'coupon', 'price-per-100', 'discount-premium']),
+      ],
       isLast: index === questions.length - 1,
       nextLabel: 'Next question',
       onNext: () => {
@@ -379,8 +387,8 @@ function resultsScreen(nav, { outcomes }) {
       notYet: `you need ${YIELD_HUNTER.passMark} of ${summary.total} to pass`,
     }),
     stats: [
-      { label: 'Same issuer (coupon vs price)', value: kindScore('sameIssuer') },
-      { label: 'Credit (curve + spread)', value: kindScore('credit') },
+      { label: 'Same issuer (coupon vs price)', value: kindScore('sameIssuer'), term: 'ytm' },
+      { label: 'Credit (curve + spread)', value: kindScore('credit'), term: 'credit-spread' },
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: [missesLine(outcomes), creditLine(outcomes)].filter(Boolean),

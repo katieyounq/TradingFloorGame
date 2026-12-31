@@ -8,6 +8,7 @@ import {
 } from '../contracts.js';
 import { el, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { statItem } from '../ui/stats.js';
@@ -44,14 +45,15 @@ function lessonScreen(nav) {
     eyebrow: 'Level 4 · Bond desk',
     title: 'Curve Trader',
     points: [
-      'The yield curve plots yield against maturity. 2s10s = 10-year yield − 2-year yield, in bp. '
-        + 'Below zero, the curve is inverted.',
-      'Steepener: long 2-year, short 10-year, sized DV01-neutral (same $ per bp on each leg). '
-        + 'It makes money if 2s10s rises.',
-      'Flattener: the opposite (short 2s, long 10s). It makes money if 2s10s falls.',
-      'DV01-neutral: if all yields move together you make about nothing; only the shape pays. '
-        + 'Carry and roll-down are ignored here.',
-      'Rule of thumb: the 2-year follows the Fed. Hikes tend to flatten the curve; cuts tend to steepen it.',
+      { text: 'The yield curve plots yield against maturity. 2s10s = 10-year yield − 2-year yield, in bp. '
+        + 'Below zero, the curve is inverted.', terms: ['yield-curve', 'two-s-ten-s', 'inverted-curve'] },
+      { text: 'Steepener: long 2-year, short 10-year, sized DV01-neutral (same $ per bp on each leg). '
+        + 'It makes money if 2s10s rises.', terms: ['steepener', 'long-short'] },
+      { text: 'Flattener: the opposite (short 2s, long 10s). It makes money if 2s10s falls.', terms: ['flattener'] },
+      { text: 'DV01-neutral: if all yields move together you make about nothing; only the shape pays. '
+        + 'Carry and roll-down are ignored here.', terms: ['dv01-neutral', 'carry', 'roll-down'] },
+      { text: 'Rule of thumb: the 2-year follows the Fed. Hikes tend to flatten the curve; cuts tend to steepen it.',
+        terms: ['fed'] },
     ],
     callout: `${CURVE_TRADER.dates} real dates (US Treasury yields; data: ${CURVE_DATA_SOURCE}). Read the macro `
       + `line, then pick steepener or flattener. ${formatDollars(CURVE_TRADER.dv01Dollars)} per bp on each leg. `
@@ -152,11 +154,13 @@ function roundScreen(nav) {
           statItem({
             label: '2s10s',
             value: `${formatBpTenth(result.spreadNowBp)} → ${formatBpTenth(result.spreadNextBp)}`,
+            term: 'two-s-ten-s',
           }),
           statItem({ label: '2y yield change', value: formatBpTenth(result.change2yBp) }),
           statItem({ label: '10y yield change', value: formatBpTenth(result.change10yBp) }),
-          statItem({ label: 'Your legs', value: legsText(direction, result.legs) }),
+          statItem({ label: 'Your legs', value: legsText(direction, result.legs), term: 'dv01-neutral' }),
           statItem({
+            term: ['pnl', 'dv01'],
             label: 'P&L (≈ DV01 × Δ2s10s)',
             value: formatSignedDollars(result.pnl),
             tone: result.pnl < 0 ? 'loss' : 'gain',
@@ -189,6 +193,7 @@ function roundScreen(nav) {
     el('div', { className: 'question' }, [title, spreadNow]),
     context,
     chartSlot,
+    termRow(['yield-curve', 'two-s-ten-s', 'steepener', 'flattener', 'dv01-neutral', 'fed']),
     choices,
     reveal,
     live,
@@ -252,9 +257,15 @@ function resultsScreen(nav, { outcomes }) {
       unlocked: 'Bond desk complete: options desk unlocked.',
       notYet: reasons.join(' and '),
     }),
-    details: tradesTable(outcomes),
+    details: el('div', { className: 'scenario-block' }, [
+      termRow(['two-s-ten-s', 'steepener', 'flattener']),
+      tradesTable(outcomes),
+    ]),
     stats: [
-      { label: 'Net P&L', value: formatSignedDollars(summary.netPnl), tone: summary.netPnl < 0 ? 'loss' : 'gain' },
+      {
+        label: 'Net P&L', value: formatSignedDollars(summary.netPnl), tone: summary.netPnl < 0 ? 'loss' : 'gain',
+        term: 'pnl',
+      },
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: debriefLines(outcomes, summary),

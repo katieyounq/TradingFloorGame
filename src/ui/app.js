@@ -9,8 +9,10 @@ import { SCREENS, recoveryFor } from './screens.js';
 import { errorScreen } from './errorScreen.js';
 import { el } from './dom.js';
 import { isSoundOn, setSound, play } from './sound.js';
+import { watchTermDuplicates } from './termHelp.js';
 
 const root = document.getElementById('app');
+watchTermDuplicates(root);
 let leaveHandlers = [];
 let current = { name: 'start', params: {} };
 

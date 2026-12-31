@@ -7,6 +7,7 @@
 import { HEDGE_OR_DIE, INDEX, createHedgeRound, hedgeStep, hedgeOutcome, hedgeResult } from '../contracts.js';
 import { el, button, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termHelp, termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { statItem, toneOf, toneFor } from '../ui/stats.js';
 import { createStepper } from '../ui/stepper.js';
@@ -23,13 +24,14 @@ const LEVEL = 8;
 const DESK = 'options';
 const STEPS = HEDGE_OR_DIE.days * HEDGE_OR_DIE.stepsPerDay;
 const MAX_HEDGE = 100; // stepper bound in index units (UI input sanity; far beyond any sensible hedge of 10 options)
+/** Attribution parts: [key, row label, glossary id]. */
 const PARTS = [
-  ['delta', 'Delta (unhedged moves)'],
-  ['gamma', 'Gamma'],
-  ['theta', 'Theta (time decay)'],
-  ['vega', 'Vega (implied vol moves)'],
-  ['costs', 'Trading costs'],
-  ['residual', 'Residual'],
+  ['delta', 'Delta (unhedged moves)', 'delta'],
+  ['gamma', 'Gamma', 'gamma'],
+  ['theta', 'Theta (time decay)', 'theta'],
+  ['vega', 'Vega (implied vol moves)', 'vega'],
+  ['costs', 'Trading costs', 'trading-cost'],
+  ['residual', 'Residual', 'residual'],
 ];
 
 const optionName = (option) => `${formatIndexLevel(option.strike)} ${option.type}`;
@@ -41,19 +43,25 @@ function lessonScreen(nav) {
     eyebrow: 'Level 8 · Options desk',
     title: 'Hedge or Die',
     points: [
-      `You are short ${HEDGE_OR_DIE.contracts} short-dated ${INDEX.name} options. Delta hedge with index units: `
-        + `the suggested hedge (${HEDGE_OR_DIE.contracts} × option delta) makes your total delta zero.`,
-      'Gamma: as the index moves, the option\'s delta changes and your hedge goes stale; a short option loses on '
-        + 'big moves. Theta: time decay pays you every day.',
-      'Break-even move: if the index moves more than this in a day, gamma losses beat your time decay; less, and '
-        + 'theta wins. For an option near the strike it\'s about one day\'s typical move.',
-      'Every unit you trade pays the bid/ask spread. Hedge too often and costs eat you; too rarely and one move can '
-        + 'breach your risk limit.',
-      'The benchmark hedges once at the start of each day. Whether a hedged short option makes money mostly comes '
-        + 'from realised vs implied vol, not from hedging skill.',
+      { text: `You are short ${HEDGE_OR_DIE.contracts} short-dated ${INDEX.name} options. Delta hedge with index `
+        + `units: the suggested hedge (${HEDGE_OR_DIE.contracts} × option delta) makes your total delta zero.`,
+      terms: ['long-short', 'delta-hedging', 'index-unit', 'delta'] },
+      { text: 'Gamma: as the index moves, the option\'s delta changes and your hedge goes stale; a short option loses '
+        + 'on big moves. Theta: time decay pays you every day.', terms: ['gamma', 'theta'] },
+      { text: 'Break-even move: if the index moves more than this in a day, gamma losses beat your time decay; less, '
+        + 'and theta wins. For an option near the strike it\'s about one day\'s typical move.',
+      terms: ['break-even-move', 'gamma-vs-theta', 'moneyness'] },
+      { text: 'Every unit you trade pays the bid/ask spread. Hedge too often and costs eat you; too rarely and one '
+        + 'move can breach your risk limit.', terms: ['bid-ask', 'trading-cost', 'risk-limit'] },
+      { text: 'The benchmark hedges once at the start of each day. Whether a hedged short option makes money mostly '
+        + 'comes from realised vs implied vol, not from hedging skill.',
+      terms: ['benchmark', 'realised-vol', 'implied-vol'] },
     ],
-    callout: `${HEDGE_OR_DIE.days} days × ${HEDGE_OR_DIE.stepsPerDay} steps. Pass: never breach the risk limit, `
-      + `and keep trading costs within ${HEDGE_OR_DIE.costBudgetMultiple}× the benchmark's.`,
+    callout: {
+      text: `${HEDGE_OR_DIE.days} days × ${HEDGE_OR_DIE.stepsPerDay} steps. Pass: never breach the risk limit, `
+        + `and keep trading costs within ${HEDGE_OR_DIE.costBudgetMultiple}× the benchmark's.`,
+      terms: ['cost-budget'],
+    },
     actionLabel: 'Start hedging',
     onAction: () => nav.go('hedgeOrDie.round'),
     onBack: () => goToDesk(nav, DESK),
@@ -70,9 +78,10 @@ function roundScreen(nav) {
   const news = el('p', { className: 'callout news-flash', attrs: { role: 'alert' } });
   const status = el('div');
   const chartSlot = el('div', { className: 'chart-slot' });
-  const suggestion = el('p', { className: 'muted', attrs: { id: 'hd-suggested' } });
+  const suggestion = el('span', { attrs: { id: 'hd-suggested' } });
   const trade = el('p', { className: 'ticket__quote' });
   const hedge = createStepper({
+    term: 'index-unit',
     label: 'Your hedge (index units)',
     value: 0,
     steps: [1, 5],
@@ -107,17 +116,20 @@ function roundScreen(nav) {
     news.textContent = flash ? `News flash: ${round.headline.replace(/\.$/, '')}. Implied vol is now `
       + `${formatYield(round.impliedVol[step])}.` : '';
     status.replaceChildren(el('dl', { className: 'stats' }, [
-      statItem({ label: `${INDEX.name}`, value: formatIndexQuote(round.path[step]) }),
+      statItem({ label: `${INDEX.name}`, value: formatIndexQuote(round.path[step]), term: 'index' }),
       statItem({ label: `Short ${HEDGE_OR_DIE.contracts} × ${optionName(round.option)}`,
-        value: `${formatDaysLeft(info.daysLeft)} to expiry` }),
+        value: `${formatDaysLeft(info.daysLeft)} to expiry`, term: [round.option.type, 'expiry'] }),
       statItem({ label: 'Option value · implied vol',
-        value: `${formatOptionPrice(info.optionValue)} pts · ${formatYield(round.impliedVol[step])}` }),
-      statItem({ label: 'Option delta (per option)', value: formatSigned(info.optionDelta, 3) }),
-      statItem({ label: 'Break-even move today', value: breakEvenText(info.breakEvenMove) }),
-      statItem({ label: 'P&L so far', value: formatSignedDollars(outcome.pnl), tone: toneOf(outcome.pnl) }),
+        value: `${formatOptionPrice(info.optionValue)} pts · ${formatYield(round.impliedVol[step])}`,
+        term: ['index-point', 'implied-vol'] }),
+      statItem({ label: 'Option delta (per option)', value: formatSigned(info.optionDelta, 3), term: 'delta' }),
+      statItem({ label: 'Break-even move today', value: breakEvenText(info.breakEvenMove), term: 'break-even-move' }),
+      statItem({
+        label: 'P&L so far', value: formatSignedDollars(outcome.pnl), tone: toneOf(outcome.pnl), term: 'pnl',
+      }),
       statItem({ label: 'Trading costs so far', value: `${formatDollars(Math.abs(outcome.attribution.costs))} of `
         + `${formatDollars(round.costBudget)} budget`,
-      tone: outcome.withinBudget ? undefined : 'loss' }),
+      tone: outcome.withinBudget ? undefined : 'loss', term: ['trading-cost', 'cost-budget'] }),
     ]));
     chartSlot.replaceChildren(pnlChart({
       values: outcome.pnlSeries, totalSteps: STEPS, stepsPerDay: HEDGE_OR_DIE.stepsPerDay, riskLimit: round.riskLimit,
@@ -150,9 +162,10 @@ function roundScreen(nav) {
     el('div', { className: 'question' }, [title]),
     news,
     chartSlot,
+    termRow(['risk-limit', 'gamma-vs-theta']),
     status,
     el('div', { className: 'hedge-controls panel' }, [
-      suggestion,
+      el('p', { className: 'muted' }, [suggestion, termHelp('delta-hedging')]),
       hedge.node,
       el('div', { className: 'hedge-controls__row' }, [match]),
       trade,
@@ -175,8 +188,8 @@ function attributionTable({ outcome, benchmark }) {
     stack: true,
     head: ['Part', 'You', 'Benchmark (daily hedge)'],
     rows: [
-      ...PARTS.map(([key, label]) => [
-        { text: label }, money(outcome.attribution[key]), money(benchmark.attribution[key]),
+      ...PARTS.map(([key, label, term]) => [
+        { text: label, term }, money(outcome.attribution[key]), money(benchmark.attribution[key]),
       ]),
       [{ text: 'Total P&L' }, money(outcome.pnl), money(benchmark.pnl)],
     ],
@@ -266,16 +279,20 @@ function resultsScreen(nav, { round, hedges }) {
       unlocked: 'Options desk complete.',
       notYet: reasons.join(' and '),
     }),
-    details: attributionTable(result),
+    details: el('div', { className: 'scenario-block' }, [
+      termRow(['pnl-attribution', 'benchmark']),
+      attributionTable(result),
+    ]),
     stats: [
       { label: 'Worst P&L (limit)', value: `${formatSignedDollars(outcome.worstPnl)} `
         + `(−${formatDollars(round.riskLimit)}) ${outcome.breached ? '✗' : '✓'}`,
-      tone: toneFor(!outcome.breached) },
+      tone: toneFor(!outcome.breached), term: 'risk-limit' },
       { label: 'Trading costs (budget)', value: `${formatDollars(costs)} (${formatDollars(costBudget)}) `
-        + `${outcome.withinBudget ? '✓' : '✗'}`, tone: toneFor(outcome.withinBudget) },
-      { label: 'Benchmark P&L', value: formatSignedDollars(result.benchmark.pnl) },
+        + `${outcome.withinBudget ? '✓' : '✗'}`, tone: toneFor(outcome.withinBudget), term: 'cost-budget' },
+      { label: 'Benchmark P&L', value: formatSignedDollars(result.benchmark.pnl), term: 'benchmark' },
       {
         label: `Realised vol (path) vs implied${round.headline ? ' (start → end)' : ''}`,
+        term: ['realised-vol', 'implied-vol'],
         value: `${formatYield(result.realisedVol)} vs ${formatYield(result.impliedVol)}`
           + `${round.headline ? ` → ${formatYield(result.impliedVolEnd)}` : ''}`,
       },

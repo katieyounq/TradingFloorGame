@@ -6,6 +6,7 @@
 import { PAYOFF_PUZZLE, INDEX, createPayoffRound, checkPayoff, payoffResult } from '../contracts.js';
 import { el, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { createCountdown } from '../ui/countdown.js';
@@ -95,6 +96,21 @@ function pairShape([a, b]) {
   return null;
 }
 
+/** Named two-option shapes (as pairShape words them) and their glossary ids. */
+const SHAPE_TERMS = [
+  [/^Bull call spread/, 'bull-call-spread'], [/^Bear put spread/, 'bear-put-spread'],
+  [/straddle/, 'straddle'], [/strangle/, 'strangle'],
+];
+
+/** Glossary ids for the answer's position type: the option type(s), plus the named spread or straddle. */
+function shapeTerms(legs) {
+  const kinds = [...new Set(legs.map((leg) => leg.kind))];
+  if (legs.length === 1) return kinds;
+  const line = pairShape(legs) || '';
+  const named = SHAPE_TERMS.filter(([pattern]) => pattern.test(line)).map(([, id]) => id);
+  return [...kinds, ...named];
+}
+
 /** The shape of the answer's diagram (answers are always one of the contract's nine position types). */
 function shapeLine(legs) {
   return legs.length === 1 ? singleShape(legs[0]) : pairShape(legs);
@@ -122,15 +138,17 @@ function lessonScreen(nav) {
     eyebrow: 'Level 5 · Options desk',
     title: 'Payoff Puzzle',
     points: [
-      'A call is the right (not the duty) to buy the index at the strike; a put is the right to sell. Our index '
-        + `is the fictional ${INDEX.name}, with European options: exercised only at expiry.`,
-      'Payoff at expiry: a call pays index − strike if above the strike, else 0; a put pays strike − index if below, '
-        + 'else 0.',
-      'Long = you bought it and paid the premium. Short = you sold it, kept the premium and owe the payoff: the '
-        + 'long chart flipped upside down.',
-      'Profit = payoff − premium. The line shifts down by the premium paid (up by the premium received, if '
-        + 'short), so it crosses zero at the breakeven, not at the strike.',
-      `Values are in index points per option (${formatDollars(INDEX.multiplier)} per point).`,
+      { text: 'A call is the right (not the duty) to buy the index at the strike; a put is the right to sell. Our '
+        + `index is the fictional ${INDEX.name}, with European options: exercised only at expiry.`,
+      terms: ['option', 'call', 'put', 'strike', 'index', 'european-option', 'expiry'] },
+      { text: 'Payoff at expiry: a call pays index − strike if above the strike, else 0; a put pays strike − index if '
+        + 'below, else 0.', terms: ['payoff'] },
+      { text: 'Long = you bought it and paid the premium. Short = you sold it, kept the premium and owe the payoff: '
+        + 'the long chart flipped upside down.', terms: ['long-short', 'premium'] },
+      { text: 'Profit = payoff − premium. The line shifts down by the premium paid (up by the premium received, if '
+        + 'short), so it crosses zero at the breakeven, not at the strike.', terms: ['profit', 'breakeven'] },
+      { text: `Values are in index points per option (${formatDollars(INDEX.multiplier)} per point).`,
+        terms: ['index-point', 'contract-multiplier'] },
     ],
     callout: 'Match each chart to its position. Read the title first: "Payoff at expiry" or "Profit including '
       + `premium". ${PAYOFF_PUZZLE.questions} charts, ${PAYOFF_PUZZLE.secondsPerQuestion} seconds each, `
@@ -240,6 +258,8 @@ function roundScreen(nav) {
       extra: [
         MISS_LINES[kind] ? el('p', { className: 'tone-loss', text: MISS_LINES[kind] }) : null,
         el('p', { className: 'muted', text: modeLine(question) }),
+        termRow(question.mode === 'payoff' ? ['payoff', 'strike', ...shapeTerms(answer.legs)]
+          : ['profit', 'premium', 'breakeven', ...shapeTerms(answer.legs)]),
       ],
     });
     reveal.replaceChildren(...block.children);
@@ -314,9 +334,12 @@ function resultsScreen(nav, { outcomes }) {
     }),
     stats: [
       { label: 'Single calls and puts', value: partScore((o, i) => i < PAYOFF_PUZZLE.singles) },
-      { label: 'Spreads and straddles', value: partScore((o, i) => i >= PAYOFF_PUZZLE.singles) },
-      { label: 'Payoff charts', value: partScore((o) => o.question.mode === 'payoff') },
-      { label: 'Profit charts', value: partScore((o) => o.question.mode === 'profit') },
+      {
+        label: 'Spreads and straddles', value: partScore((o, i) => i >= PAYOFF_PUZZLE.singles),
+        term: ['bull-call-spread', 'straddle'],
+      },
+      { label: 'Payoff charts', value: partScore((o) => o.question.mode === 'payoff'), term: 'payoff' },
+      { label: 'Profit charts', value: partScore((o) => o.question.mode === 'profit'), term: 'profit' },
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: [

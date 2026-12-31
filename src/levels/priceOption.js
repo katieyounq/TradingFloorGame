@@ -6,6 +6,7 @@
 import { PRICE_OPTION, INDEX, createQuoteRound, resolveQuote, quoteResult } from '../contracts.js';
 import { el, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { statItem, toneOf, toneFor } from '../ui/stats.js';
@@ -37,19 +38,25 @@ function lessonScreen(nav) {
     eyebrow: 'Level 6 · Options desk',
     title: 'Price the Option',
     points: [
-      'Black-Scholes values a European option from spot, strike, time to expiry, interest rate, dividend yield '
-        + 'and volatility.',
-      'More volatility or more time usually makes calls and puts dearer: a bigger move by expiry is more likely.',
-      'Market making: you quote a bid (you buy) and an ask (you sell). Customers sell to you at your bid and buy '
-        + 'from you at your ask.',
-      'Most customers are uninformed: they trade more often when your spread is tight. Some are informed: they '
-        + 'know the true value and trade only when your quote is wrong. That is adverse selection.',
-      'Your model value is uncertain (±1 s.d. shown, in points and in vol points). A half-spread of about ½–¾ '
-        + 'of that uncertainty balances the two.',
+      { text: 'Black-Scholes values a European option from spot, strike, time to expiry, interest rate, dividend '
+        + 'yield and volatility.', terms: ['black-scholes', 'european-option', 'strike', 'volatility'] },
+      { text: 'More volatility or more time usually makes calls and puts dearer: a bigger move by expiry is more '
+        + 'likely.', terms: ['call', 'put', 'expiry'] },
+      { text: 'Market making: you quote a bid (you buy) and an ask (you sell). Customers sell to you at your bid and '
+        + 'buy from you at your ask.', terms: ['market-making', 'bid-ask'] },
+      { text: 'Most customers are uninformed: they trade more often when your spread is tight. Some are informed: '
+        + 'they know the true value and trade only when your quote is wrong. That is adverse selection.',
+      terms: ['informed-flow', 'adverse-selection', 'model-true-vol'] },
+      { text: 'Your model value is uncertain (±1 s.d. shown, in points and in vol points). A half-spread of about '
+        + '½–¾ of that uncertainty balances the two.',
+      terms: ['uncertainty', 'standard-deviation', 'index-point', 'vol-point', 'half-spread'] },
     ],
-    callout: `${PRICE_OPTION.quotes} quotes, ${PRICE_OPTION.contracts} contracts each `
-      + `(${formatDollars(INDEX.multiplier)} per point). Pass: P&L above $0 and at least `
-      + `${formatPercent(PRICE_OPTION.passTradedShare)} of quotes traded.`,
+    callout: {
+      text: `${PRICE_OPTION.quotes} quotes, ${PRICE_OPTION.contracts} contracts each `
+        + `(${formatDollars(INDEX.multiplier)} per point). Pass: P&L above $0 and at least `
+        + `${formatPercent(PRICE_OPTION.passTradedShare)} of quotes traded.`,
+      terms: ['contract-multiplier', 'pnl'],
+    },
     actionLabel: 'Start quoting',
     onAction: () => nav.go('priceOption.round'),
     onBack: () => goToDesk(nav, DESK),
@@ -60,14 +67,20 @@ function lessonScreen(nav) {
 function quoteFacts(quote) {
   const { option, market } = quote;
   return el('dl', { className: 'stats' }, [
-    statItem({ label: 'Option', value: `${optionName(option)}, ${formatDays(option.years)} to expiry` }),
-    statItem({ label: `${INDEX.name} spot`, value: formatIndexLevel(market.spot) }),
+    statItem({
+      label: 'Option', value: `${optionName(option)}, ${formatDays(option.years)} to expiry`,
+      term: [option.type, 'strike', 'expiry', 'moneyness'],
+    }),
+    statItem({ label: `${INDEX.name} spot`, value: formatIndexLevel(market.spot), term: 'index' }),
     statItem({
       label: 'Rate · dividend yield', value: `${formatYield(market.rate)} · ${formatYield(market.divYield)}`,
     }),
-    statItem({ label: 'Model vol', value: formatYield(market.vol) }),
-    statItem({ label: 'Model value', value: `${formatOptionPrice(quote.modelValue)} pts` }),
+    statItem({ label: 'Model vol', value: formatYield(market.vol), term: 'model-true-vol' }),
     statItem({
+      label: 'Model value', value: `${formatOptionPrice(quote.modelValue)} pts`, term: ['black-scholes', 'index-point'],
+    }),
+    statItem({
+      term: ['uncertainty', 'standard-deviation', 'vol-point'],
       label: 'Uncertainty (1 s.d.)',
       value: `±${formatOptionPrice(quote.uncertainty)} pts · ±${formatVolPoints(quote.uncertaintyVolPoints)}`,
     }),
@@ -149,19 +162,23 @@ function roundScreen(nav) {
         showQuote();
       },
       onFinish: () => nav.go('priceOption.results', { outcomes }),
-      extra: [el('dl', { className: 'stats' }, [
-        statItem({ label: 'Your quote', value: `${formatOptionPrice(bid)} / ${formatOptionPrice(ask)}` }),
+      extra: [termRow(['informed-flow', 'adverse-selection']), el('dl', { className: 'stats' }, [
         statItem({
+          label: 'Your quote', value: `${formatOptionPrice(bid)} / ${formatOptionPrice(ask)}`, term: 'bid-ask',
+        }),
+        statItem({
+          term: 'half-spread',
           label: 'Half-spread',
           value: `${formatOptionPrice(result.halfSpread)} pts (${ratioText(result.spreadToUncertainty)})`,
         }),
         statItem({ label: 'Model value → true value', value: `${formatOptionPrice(quote.modelValue)} → `
-          + `${formatOptionPrice(result.trueValue)}` }),
+          + `${formatOptionPrice(result.trueValue)}`, term: 'model-true-vol' }),
         statItem({ label: 'Model vol → true vol', value: `${formatYield(quote.market.vol)} → `
           + `${formatYield(result.trueVol)}` }),
         traded(result) ? statItem({ label: 'Edge per option', value: `${formatSigned(result.edge, 2)} pts`,
-          tone: toneOf(result.edge) }) : null,
+          tone: toneOf(result.edge), term: 'edge' }) : null,
         statItem({
+          term: ['pnl', 'contract-multiplier'],
           label: `P&L (${PRICE_OPTION.contracts} contracts)`,
           value: formatSignedDollars(result.pnl),
           tone: toneOf(result.pnl),
@@ -180,6 +197,7 @@ function roundScreen(nav) {
     scoreBar.node,
     el('div', { className: 'question' }, [title]),
     facts,
+    termRow(['bid-ask', 'mid', 'half-spread', 'tick']),
     ticketSlot,
     reveal,
     live,
@@ -247,9 +265,12 @@ function resultsScreen(nav, { outcomes }) {
       rule: `P&L above $0 with ${formatPercent(PRICE_OPTION.passTradedShare)} or more of quotes traded`,
       notYet: reasons.join(' and '),
     }),
-    details: quotesTable(outcomes),
+    details: el('div', { className: 'scenario-block' }, [
+      termRow(['half-spread', 'uncertainty', 'informed-flow', 'adverse-selection']),
+      quotesTable(outcomes),
+    ]),
     stats: [
-      { label: 'P&L', value: formatSignedDollars(summary.pnl), tone: toneFor(summary.profitable) },
+      { label: 'P&L', value: formatSignedDollars(summary.pnl), tone: toneFor(summary.profitable), term: 'pnl' },
       {
         label: 'Quotes traded',
         value: `${summary.traded}/${summary.total} (${formatPercent(summary.tradedShare)}, need `

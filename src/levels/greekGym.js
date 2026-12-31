@@ -7,6 +7,7 @@
 import { GREEK_GYM, INDEX, createGreekGymRound, positionGreeks, bandCheck, greekGymResult } from '../contracts.js';
 import { el, button, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termHelp, termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { createStepper } from '../ui/stepper.js';
@@ -28,9 +29,9 @@ const fmtDelta = (v, unsigned) => `${unsigned ? Math.abs(v).toFixed(1) : formatS
 const fmtGamma = (v, unsigned) => (unsigned ? Math.abs(v).toFixed(3) : formatSigned(v, 3));
 const fmtVega = (v, unsigned) => (unsigned ? formatDollars(Math.abs(v)) : formatSignedDollars(v));
 const GREEKS = [
-  { key: 'delta', label: 'Delta (index units)', format: fmtDelta },
-  { key: 'gamma', label: 'Gamma (units per index point)', format: fmtGamma },
-  { key: 'vega', label: 'Vega ($ per vol point)', format: fmtVega },
+  { key: 'delta', label: 'Delta (index units)', term: 'delta', format: fmtDelta },
+  { key: 'gamma', label: 'Gamma (units per index point)', term: 'gamma', format: fmtGamma },
+  { key: 'vega', label: 'Vega ($ per vol point)', term: 'vega', format: fmtVega },
 ];
 const NAMES = { delta: 'Delta', gamma: 'Gamma', vega: 'Vega' };
 const marks = (check) => BAND_KEYS.map((k) => `${NAMES[k]} ${check[k] ? '✓' : '✗'}`).join(' · ');
@@ -40,14 +41,16 @@ function lessonScreen(nav) {
     eyebrow: 'Level 7 · Options desk',
     title: 'Greek Gym',
     points: [
-      `Delta: how many index units your book acts like. +6 = like owning 6 units of the ${INDEX.name}. `
-        + 'Index units have delta 1 and nothing else.',
-      'Gamma: how much delta changes per 1-point index move. The short-dated at-the-money option carries the most.',
-      'Vega: dollars made per 1 vol point rise in implied vol. The long-dated option carries the most (and little '
-        + 'gamma).',
-      'Theta: dollars per day of time decay. Long options pay it; short options earn it.',
-      'Order: set vega with the long-dated option, gamma with the short-dated one, then fix delta with index units. '
-        + 'Bands are checked after each day\'s move, so big gamma makes delta drift out.',
+      { text: `Delta: how many index units your book acts like. +6 = like owning 6 units of the ${INDEX.name}. `
+        + 'Index units have delta 1 and nothing else.', terms: ['greeks', 'delta', 'index-unit'] },
+      { text: 'Gamma: how much delta changes per 1-point index move. The short-dated at-the-money option carries the '
+        + 'most.', terms: ['gamma', 'index-point', 'moneyness'] },
+      { text: 'Vega: dollars made per 1 vol point rise in implied vol. The long-dated option carries the most (and '
+        + 'little gamma).', terms: ['vega', 'vol-point', 'implied-vol'] },
+      { text: 'Theta: dollars per day of time decay. Long options pay it; short options earn it.', terms: ['theta'] },
+      { text: 'Order: set vega with the long-dated option, gamma with the short-dated one, then fix delta with index '
+        + 'units. Bands are checked after each day\'s move, so big gamma makes delta drift out.',
+      terms: ['target-band'] },
     ],
     callout: `${GREEK_GYM.steps} days. Trade, then hold through the day. Pass: all three Greeks in band after `
       + `at least ${GREEK_GYM.passSteps} of ${GREEK_GYM.steps} moves.`,
@@ -78,7 +81,8 @@ function roundScreen(nav) {
   const dashboard = createGreeksDashboard({
     greeks: GREEKS, targets: round.targets, bands: round.bands, caption: 'Your Greeks now',
   });
-  const theta = el('p', { className: 'muted' });
+  const thetaText = el('span');
+  const theta = el('p', { className: 'muted' }, [thetaText, termHelp('theta')]);
   const perUnit = {};
   const steppers = round.instruments.map((instrument) => {
     perUnit[instrument.id] = el('span', { className: 'alloc__facts' });
@@ -106,7 +110,9 @@ function roundScreen(nav) {
     stepper.node,
   ])));
   const hold = button('Hold through the next day', () => holdDay(), 'btn btn--primary btn--wide');
-  const tradePanel = el('div', { className: 'trade-panel' }, [trades, hold]);
+  const tradePanel = el('div', { className: 'trade-panel' }, [
+    termRow(['index-unit', 'moneyness', 'target-band']), trades, hold,
+  ]);
   const reveal = el('div', { className: 'reveal' });
   const live = liveRegion();
 
@@ -118,7 +124,7 @@ function roundScreen(nav) {
   function refresh() {
     const greeks = positionGreeks(round, position, step);
     dashboard.update(greeks, bandCheck(round, greeks), 'Your Greeks now (before the move)');
-    theta.textContent = `Theta: ${formatSignedDollars(greeks.theta)} per day.`;
+    thetaText.textContent = `Theta: ${formatSignedDollars(greeks.theta)} per day.`;
   }
 
   function showDay() {
@@ -147,7 +153,7 @@ function roundScreen(nav) {
     outcomes.push({ step, position: held, after, check });
     updateScore();
     dashboard.update(after, check, 'Your Greeks after the move');
-    theta.textContent = `Theta: ${formatSignedDollars(after.theta)} per day.`;
+    thetaText.textContent = `Theta: ${formatSignedDollars(after.theta)} per day.`;
     const moved = `${INDEX.name} ${formatIndexQuote(round.path[step])} → ${formatIndexQuote(round.path[step + 1])}.`;
     const out = BAND_KEYS.filter((k) => !check[k]).map((k) => NAMES[k].toLowerCase());
     const why = check.all
@@ -233,9 +239,15 @@ function resultsScreen(nav, { round, outcomes }) {
       rule: `${GREEK_GYM.passSteps} needed`,
       notYet: `you need all three Greeks in band after ${GREEK_GYM.passSteps} of ${summary.total} moves`,
     }),
-    details: daysTable(round, outcomes),
+    details: el('div', { className: 'scenario-block' }, [
+      termRow(['delta', 'gamma', 'vega']),
+      daysTable(round, outcomes),
+    ]),
     stats: [
-      { label: 'Days in band', value: `${summary.inBandSteps}/${summary.total} (need ${GREEK_GYM.passSteps})` },
+      {
+        label: 'Days in band', value: `${summary.inBandSteps}/${summary.total} (need ${GREEK_GYM.passSteps})`,
+        term: 'target-band',
+      },
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: debriefLines(outcomes),

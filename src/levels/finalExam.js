@@ -14,6 +14,7 @@ import { el, button, backButton, heading } from '../ui/dom.js';
 import { statItem, toneOf } from '../ui/stats.js';
 import { dataTable } from '../ui/table.js';
 import { bookDashboard } from '../ui/bookDashboard.js';
+import { termHelp, termRow } from '../ui/termHelp.js';
 import { getStorage } from '../ui/storage.js';
 import { play } from '../ui/sound.js';
 import { newSeed, liveRegion, bindKeys, markPick, saveNote } from './shared.js';
@@ -36,6 +37,51 @@ const LIMIT_NAMES = {
   dv01: 'DV01', cs01: 'CS01', delta: 'delta', vega: 'vega', singleName: 'single-name',
 };
 const TENORS = [2, 5, 10, 30];
+
+/**
+ * Words in the engine's headlines, outcomes, choices and reasons, and the glossary term each one names, in display
+ * order. termsRow() shows a labelled "?" for every term found, so terms inside answer buttons and engine text are
+ * still explained (the "?" never goes inside a button).
+ */
+const TEXT_TERMS = [
+  [/\bCPI\b|\bm\/m\b/, 'cpi'],
+  [/payrolls|jobs report/i, 'payrolls'],
+  [/\bFOMC\b/, 'fomc'],
+  [/\bFed\b/, 'fed'],
+  [/consensus/i, 'consensus'],
+  [/hawkish|dovish/i, 'hawkish-dovish'],
+  [/front end|long end/i, 'front-end'],
+  [/off-the-run/i, 'off-the-run'],
+  [/\bmid\b/i, 'mid'],
+  [/bid\/ask/i, 'bid-ask'],
+  [/client/i, 'client-edge'],
+  [/downgrade|notch/i, 'downgrade'],
+  [/fallen angel/i, 'fallen-angel'],
+  [/investment grade|high yield|\bIG\b|\bHY\b/, 'investment-grade'],
+  [/\bCDX\b/, 'cdx'],
+  [/flight to quality/i, 'flight-to-quality'],
+  [/short squeeze/i, 'short-squeeze'],
+  [/\bATM\b|at the money/i, 'moneyness'],
+  [/\bvol\b/i, 'implied-vol'],
+  [/\bDV01\b/, 'dv01'],
+  [/\bCS01\b/, 'cs01'],
+  [/\bdelta\b/i, 'delta'],
+  [/\bgamma\b/i, 'gamma'],
+  [/\bvega\b/i, 'vega'],
+  [/\btheta\b|time decay/i, 'theta'],
+  [/index units?/i, 'index-unit'],
+  [/hedge/i, 'delta-hedging'],
+  [/stress/i, 'stress-loss'],
+  [/headroom/i, 'headroom'],
+  [/\bstop\b|stopped out/i, 'stop-loss'],
+];
+
+/** A row of labelled "?" buttons for the glossary terms named in `texts` (null when none). */
+function termsRow(...texts) {
+  const all = texts.filter(Boolean).join(' ');
+  const ids = TEXT_TERMS.filter(([pattern]) => pattern.test(all)).map(([, id]) => id);
+  return ids.length ? termRow(ids) : null;
+}
 
 const toDesks = (nav) => nav.go('desks');
 /** Tones (if sound is on): right or wrong for a graded decision; none for OK or not scored. */
@@ -65,11 +111,13 @@ function yieldsText(yieldsBp) {
 function moveItems(move) {
   const items = [];
   if (move.outcomeLabel) items.push(statItem({ label: 'Outcome', value: move.outcomeLabel }));
-  items.push(statItem({ label: 'Treasury yields', value: yieldsText(move.yieldsBp) }));
+  items.push(statItem({ label: 'Treasury yields', value: yieldsText(move.yieldsBp), term: 'basis-point' }));
   items.push(statItem({ label: 'Northwind spread · CDX IG',
-    value: `${formatBp(Math.round(move.spreadBp))} · ${formatBp(Math.round(move.cdxBp))}` }));
+    value: `${formatBp(Math.round(move.spreadBp))} · ${formatBp(Math.round(move.cdxBp))}`,
+    term: ['credit-spread', 'cdx'] }));
   items.push(statItem({ label: 'TFX 500 · ATM vol',
-    value: `${formatSigned(move.indexPct, 2)}% · ${formatSigned(move.volPts, 1)} vol pts` }));
+    value: `${formatSigned(move.indexPct, 2)}% · ${formatSigned(move.volPts, 1)} vol pts`,
+    term: ['moneyness', 'vol-point'] }));
   return items;
 }
 
@@ -78,9 +126,18 @@ function moveItems(move) {
 /** Market levels at the open (Day.market). */
 function marketStats({ curve, spreadBp, cdxBp, spot, atmVol }) {
   return el('dl', { className: 'stats' }, [
-    statItem({ label: 'Treasury curve', value: TENORS.map((t) => `${t}y ${formatYieldBp(curve[t])}`).join(' · ') }),
-    statItem({ label: 'Northwind 5y spread · CDX IG', value: `${formatSpread(spreadBp)} · ${formatSpread(cdxBp)}` }),
-    statItem({ label: 'TFX 500 · ATM vol', value: `${formatIndexLevel(spot)} · ${formatPercentTenth(atmVol)}` }),
+    statItem({
+      label: 'Treasury curve', value: TENORS.map((t) => `${t}y ${formatYieldBp(curve[t])}`).join(' · '),
+      term: ['treasury', 'yield-curve'],
+    }),
+    statItem({
+      label: 'Northwind 5y spread · CDX IG', value: `${formatSpread(spreadBp)} · ${formatSpread(cdxBp)}`,
+      term: ['credit-spread', 'cdx'],
+    }),
+    statItem({
+      label: 'TFX 500 · ATM vol', value: `${formatIndexLevel(spot)} · ${formatPercentTenth(atmVol)}`,
+      term: ['index', 'moneyness', 'implied-vol'],
+    }),
   ]);
 }
 
@@ -93,27 +150,30 @@ function bookTable({ ust10, corporate, calls, indexUnits }, market) {
     wrap: true,
     head: ['Position', 'Size', 'Details'],
     rows: [
-      [{ text: '10y Treasury' }, { text: `Long ${formatMm(ust10.face)}` },
+      [{ text: '10y Treasury', term: 'treasury' }, { text: `Long ${formatMm(ust10.face)}` },
         { text: `${formatCoupon(ust10.coupon)} coupon` }],
-      [{ text: `${corporate.name} ${corporate.years}y corporate (${market.rating})` },
+      [{ text: `${corporate.name} ${corporate.years}y corporate (${market.rating})`, term: 'corporate-bond' },
         { text: `Long ${formatMm(corporate.face)}` },
         { text: `${formatCoupon(corporate.coupon)} coupon, ${formatSpread(market.spreadBp)} over Treasuries` }],
-      [{ text: 'TFX 500 calls (at the money)' }, { text: `Short ${calls.contracts}` },
+      [{ text: 'TFX 500 calls (at the money)', term: 'moneyness' }, { text: `Short ${calls.contracts}` },
         { text: `Strike ${formatIndexLevel(calls.strike)}, ${calls.days} days to expiry` }],
-      [{ text: 'TFX 500 index units' }, { text: `Long ${indexUnits}` }, { text: 'Delta hedge for the calls' }],
+      [{ text: 'TFX 500 index units', term: 'index-unit' }, { text: `Long ${indexUnits}` },
+        { text: 'Delta hedge for the calls' }],
     ],
   });
 }
 
 function limitsList({ limits }) {
+  const item = (text, terms) => el('li', {}, [text, termRow(terms)]);
   return el('ul', { className: 'lesson__points' }, [
-    el('li', { text: `DV01 within ±${formatDollars(limits.dv01)} per bp; CS01 within ±${formatDollars(limits.cs01)} `
-      + 'per bp.' }),
-    el('li', { text: `Delta within ±${limits.delta} index units; vega within ±${formatDollars(limits.vega)} per vol `
-      + 'point.' }),
-    el('li', { text: `Northwind (single name): at most ${formatMm(limits.singleNameIG)} while investment grade, `
-      + `${formatMm(limits.singleNameHY)} if it is cut to high yield.` }),
-    el('li', { text: `Stop: if the day's loss passes ${formatDollars(limits.loss)}, the book is flattened.` }),
+    item(`DV01 within ±${formatDollars(limits.dv01)} per bp; CS01 within ±${formatDollars(limits.cs01)} per bp.`,
+      ['risk-limit', 'dv01', 'cs01']),
+    item(`Delta within ±${limits.delta} index units; vega within ±${formatDollars(limits.vega)} per vol point.`,
+      ['delta', 'vega', 'vol-point']),
+    item(`Northwind (single name): at most ${formatMm(limits.singleNameIG)} while investment grade, `
+      + `${formatMm(limits.singleNameHY)} if it is cut to high yield.`, ['single-name-limit', 'investment-grade']),
+    item(`Stop: if the day's loss passes ${formatDollars(limits.loss)}, the book is flattened.`,
+      ['stop-loss', 'flatten']),
   ]);
 }
 
@@ -131,19 +191,22 @@ function briefScreen(nav) {
     ]),
     el('p', { className: 'callout', text: day.morningNote }),
     el('p', { className: 'lead', text: template }),
+    termsRow(day.morningNote, template),
     marketStats(day.market),
+    el('p', { className: 'muted' }, ['Your book and the risk report on it:', termHelp('book'),
+      termHelp('risk-report')]),
     bookTable(day.book, day.market),
     dash,
     el('h2', { text: 'Your limits' }),
     limitsList(day),
     el('h2', { text: 'How you are judged' }),
     el('ul', { className: 'lesson__points' }, [
-      el('li', { text: 'Each decision is graded best, OK or poor on the information you had when you made it, '
-        + 'never on what the market did next: luck doesn\'t change a decision\'s grade.' }),
-      el('li', { text: 'Before a scheduled number (data, the Fed) you see the outcomes, their odds and your P&L at '
-        + 'each extreme. Other headlines hit first; then you respond.' }),
-      el('li', { text: 'Limits matter: a decision that leaves a limit breached is graded down unless nothing could '
-        + 'fix it, and hitting the stop flattens your book.' }),
+      el('li', {}, ['Each decision is graded best, OK or poor on the information you had when you made it, '
+        + 'never on what the market did next: luck doesn\'t change a decision\'s grade.', termHelp('decision-grade')]),
+      el('li', {}, ['Before a scheduled number (data, the Fed) you see the outcomes, their odds and your P&L at '
+        + 'each extreme. Other headlines hit first; then you respond.', termHelp('scheduled-event')]),
+      el('li', {}, ['Limits matter: a decision that leaves a limit breached is graded down unless nothing could '
+        + 'fix it, and hitting the stop flattens your book.', termHelp('limit-breach')]),
       el('li', { text: 'Score out of 9,999: decisions 45%, risk discipline 20%, P&L 15%, the closing quiz 20%.' }),
     ]),
     button('Start the day', () => nav.go('exam.event', { day, state, log: [] }), 'btn btn--primary btn--wide'),
@@ -240,13 +303,16 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
     feedbackSlot.replaceChildren(...[
       el('p', { className: `reveal__verdict ${q.tone ? `tone-${q.tone}` : ''}`, text: `${q.mark} ${q.label}` }),
       el('p', { className: 'reveal__rule', text: feedback.reason }),
+      termsRow(feedback.reason),
       el('dl', { className: 'stats' }, [
-        statItem({ label: 'Trading cost', value: costText, tone: feedback.cost < 0 ? 'gain' : undefined }),
+        statItem({ label: 'Trading cost', value: costText, tone: feedback.cost < 0 ? 'gain' : undefined,
+          term: ['trading-cost', 'client-edge'] }),
         statItem({ label: 'Stress loss before → after your trade',
-          value: `${formatDollars(feedback.stressBefore)} → ${formatDollars(feedback.stressAfter)}` }),
-        statItem({ label: 'Headroom to the stop', value: formatDollars(feedback.headroom) }),
+          value: `${formatDollars(feedback.stressBefore)} → ${formatDollars(feedback.stressAfter)}`,
+          term: 'stress-loss' }),
+        statItem({ label: 'Headroom to the stop', value: formatDollars(feedback.headroom), term: 'headroom' }),
         statItem({ label: 'Limits breached after your trade', value: breaches,
-          tone: breaches === 'none' ? 'gain' : 'loss' }),
+          tone: breaches === 'none' ? 'gain' : 'loss', term: 'limit-breach' }),
       ]),
       pre ? el('h2', { text: 'The number is out' }) : null,
       pre ? el('dl', { className: 'stats' }, [
@@ -282,6 +348,7 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
       el('p', { className: pre ? 'tag tag--pre' : 'tag tag--post',
         text: pre ? 'Scheduled: decide before the number' : 'Just hit the tape: the market has moved' }),
     ]),
+    termsRow(view.headline, ...(view.outcomes || []).map((o) => o.name), ...view.choices.map((c) => c.label)),
     stoppedNow ? stopBanner(STOP_TEXT) : null,
     mark.stoppedOut && !stoppedNow ? stopBanner(STOPPED_TEXT) : null,
     pre ? outcomesTable(view.outcomes) : null,
@@ -327,7 +394,7 @@ function deskTable({ rates, credit, options }, pnl) {
     head: ['Desk', 'P&L'],
     rows: [
       [{ text: 'Rates (Treasuries)' }, money(rates)],
-      [{ text: 'Credit (Northwind, CDX)' }, money(credit)],
+      [{ text: 'Credit (Northwind, CDX)', term: 'cdx' }, money(credit)],
       [{ text: 'Options (calls and index hedge)' }, money(options)],
       [{ text: 'Total' }, money(pnl)],
     ],
@@ -337,7 +404,7 @@ function deskTable({ rates, credit, options }, pnl) {
 /** The day's peak use of each limit (examResult().peakLimitUse: largest |exposure| ÷ limit). */
 function limitUseTable(use, limits) {
   const row = (label, key, limitText) => [
-    { text: label }, { text: formatPercent(use[key]) }, { text: limitText },
+    { text: label, term: key }, { text: formatPercent(use[key]) }, { text: limitText },
   ];
   return dataTable({
     caption: 'Peak limit use over the day (100% = at the limit)',
@@ -359,10 +426,10 @@ function greekTable({ delta, gamma, theta, vega, other }) {
     label: 'Options P&L by Greek',
     head: ['Greek', 'P&L'],
     rows: [
-      [{ text: 'Delta (index moves)' }, money(delta)],
-      [{ text: 'Gamma (big moves)' }, money(gamma)],
-      [{ text: 'Theta (time decay)' }, money(theta)],
-      [{ text: 'Vega (implied vol moves)' }, money(vega)],
+      [{ text: 'Delta (index moves)', term: 'delta' }, money(delta)],
+      [{ text: 'Gamma (big moves)', term: 'gamma' }, money(gamma)],
+      [{ text: 'Theta (time decay)', term: 'theta' }, money(theta)],
+      [{ text: 'Vega (implied vol moves)', term: 'vega' }, money(vega)],
       [{ text: 'Other' }, money(other)],
     ],
   });
@@ -386,16 +453,17 @@ function closeScreen(nav, { day, state, log, wasStopped = false }) {
     mark.stoppedOut && wasStopped ? stopBanner('You were stopped out today: the book was flattened at the stop.')
       : null,
     el('dl', { className: 'stats' }, [
-      statItem({ label: 'P&L today', value: formatSignedDollars(mark.pnl), tone: toneOf(mark.pnl) }),
-      statItem({ label: 'Decisions', value: `${count('best')} best · ${count('ok')} OK · ${count('poor')} poor`
+      statItem({ label: 'P&L today', value: formatSignedDollars(mark.pnl), tone: toneOf(mark.pnl), term: 'pnl' }),
+      statItem({ term: 'decision-grade', label: 'Decisions', value: `${count('best')} best · ${count('ok')} OK · ${count('poor')} poor`
         + `${count('notScored') ? ` · ${count('notScored')} not scored` : ''}` }),
       statItem({ label: 'Decisions that left a limit breached', value: `${breached} of ${log.length}`,
-        tone: breached ? 'loss' : 'gain' }),
+        tone: breached ? 'loss' : 'gain', term: 'limit-breach' }),
     ]),
     deskTable(pnlByDesk, mark.pnl),
     greekTable(optionPnlByGreek),
     el('dl', { className: 'stats' }, [
-      statItem({ label: 'Bid/ask paid today (all desks; client edge not included)', value: formatDollars(costs) }),
+      statItem({ label: 'Bid/ask paid today (all desks; client edge not included)', value: formatDollars(costs),
+        term: ['bid-ask', 'client-edge'] }),
     ]),
     limitUseTable(peakLimitUse, mark.limitsInForce),
     decisionsTable(log),
@@ -432,12 +500,13 @@ function quizScreen(nav, { day, state, log, quiz, answers }) {
       ? nav.go('exam.result', { day, state, log, quiz, answers: nextAnswers })
       : nav.go('exam.quiz', { day, state, log, quiz, answers: nextAnswers })), 'btn btn--primary btn--wide');
     const verdict = correct ? '✓ Correct' : '✗ Not quite';
-    reveal.replaceChildren(
+    reveal.replaceChildren(...[
       el('p', { className: `reveal__verdict ${correct ? 'tone-gain' : 'tone-loss'}`, text: verdict }),
       el('p', { className: 'reveal__rule', text: `Answer: ${question.choices[question.answer]}` }),
       el('p', { text: question.explanation }),
+      termsRow(question.explanation),
       go,
-    );
+    ].filter(Boolean));
     reveal.hidden = false;
     live.textContent = `${verdict}. Answer: ${question.choices[question.answer]}. ${question.explanation}`;
     go.focus();
@@ -455,6 +524,7 @@ function quizScreen(nav, { day, state, log, quiz, answers }) {
       el('p', { className: 'eyebrow', text: `Closing quiz · question ${index + 1} of ${quiz.length}` }),
       heading(1, question.question),
     ]),
+    termsRow(question.question, ...question.choices),
     el('div', { className: 'choices choices--exam' }, buttons.map((b) => b.node)),
     reveal,
     live,

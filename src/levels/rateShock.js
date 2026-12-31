@@ -7,6 +7,7 @@ import { RATE_SHOCK, TENORS, createRateShockRound, portfolioStats, evaluateRateS
 import { el, button, backButton, heading } from '../ui/dom.js';
 import { createStepper } from '../ui/stepper.js';
 import { lessonCard } from '../ui/lessonCard.js';
+import { termHelp, termRow } from '../ui/termHelp.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { statItem } from '../ui/stats.js';
 import { createRiskMeter } from '../ui/riskMeter.js';
@@ -43,21 +44,27 @@ function lessonScreen(nav) {
     eyebrow: 'Level 3 · Bond desk',
     title: 'Rate Shock',
     points: [
-      'Duration ≈ the % price change for a 1% (100 bp) move in yield. A 10-year with duration 8 loses about 8% '
-        + 'if yields rise 1%.',
-      'DV01 = dollars made or lost per 1 bp move. Longer bonds have more DV01: more risk per bp.',
-      'Convexity: for big moves the price curve bends, so losses are smaller (and gains bigger) than duration '
-        + 'alone predicts.',
-      'Carry vs risk: longer bonds usually yield more, but every extra year adds DV01. Cash is safe but earns little.',
-      'Curves don\'t always move in parallel. A bear steepener lifts long yields more than short ones, so the '
+      { text: 'Modified duration ≈ the % price change for a 1% (100 bp) move in yield. A 10-year with modified '
+        + 'duration 8 loses about 8% if yields rise 1%.', terms: ['duration', 'modified-duration'] },
+      { text: 'DV01 = dollars made or lost per 1 bp move. Longer bonds have more DV01: more risk per bp.',
+        terms: ['dv01', 'basis-point'] },
+      { text: 'Convexity: for big moves the price curve bends, so losses are smaller (and gains bigger) than duration '
+        + 'alone predicts.', terms: ['convexity'] },
+      { text: 'Carry vs risk: longer bonds usually yield more, but every extra year adds DV01. Cash is safe but earns '
+        + 'little.', terms: ['carry', 'cash-bill'] },
+      { text: 'Curves don\'t always move in parallel. A bear steepener lifts long yields more than short ones, so the '
         + 'same total DV01 can lose very different amounts: check where your DV01 sits.',
-      'This level uses upward-sloping curves. Inverted curves are real too (2022–24): then cash out-yields '
-        + 'long bonds.',
+      terms: ['parallel-shift', 'bear-bull-steepener', 'dv01-by-bucket'] },
+      { text: 'This level uses upward-sloping curves. Inverted curves are real too (2022–24): then cash out-yields '
+        + 'long bonds.', terms: ['yield-curve', 'inverted-curve'] },
     ],
-    callout: `Invest ${mmText(RATE_SHOCK.budgetMm)} in $1mm steps. Hit the yield target and stay within the DV01 `
-      + `limit, then survive ${RATE_SHOCK.scenarioCount} rate shocks: the loss must stay within the loss limit `
-      + `in at least ${RATE_SHOCK.scenariosToPass}. The stress is designed to break a portfolio that earns the `
-      + 'target: passing means surviving the other three.',
+    callout: {
+      text: `Invest ${mmText(RATE_SHOCK.budgetMm)} in $1mm steps. Hit the yield target and stay within the DV01 `
+        + `limit, then survive ${RATE_SHOCK.scenarioCount} rate shocks: the loss must stay within the loss limit `
+        + `in at least ${RATE_SHOCK.scenariosToPass}. The stress is designed to break a portfolio that earns the `
+        + 'target: passing means surviving the other three.',
+      terms: ['yield-target', 'risk-limit', 'loss-limit', 'stress-scenario'],
+    },
     actionLabel: 'Build portfolio',
     onAction: () => nav.go('rateShock.build'),
     onBack: () => goToDesk(nav, DESK),
@@ -103,7 +110,7 @@ function buildScreen(nav) {
   const duration = el('span');
   const bucketValues = RATE_SHOCK.dv01Buckets.map(() => el('span'));
   const meter = createRiskMeter({
-    label: 'Portfolio DV01', limit: round.dv01Limit, format: perBp, limitLabel: 'DV01 limit',
+    label: 'Portfolio DV01', limit: round.dv01Limit, format: perBp, limitLabel: 'DV01 limit', term: 'dv01',
   });
   const hint = el('p', { className: 'muted', attrs: { id: 'rs-hint' } });
   const run = button('Run scenarios', () => {
@@ -149,21 +156,23 @@ function buildScreen(nav) {
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Level 3 · Rate Shock' }),
       heading(1, `Build a ${mmText(RATE_SHOCK.budgetMm)} portfolio`),
-      el('p', {
-        className: 'muted',
-        text: `Yield target ${formatYield(round.yieldTarget)} · DV01 limit ${perBp(round.dv01Limit)} · `
-          + `Loss limit ${formatDollars(round.lossLimit)} per scenario`,
-      }),
+      el('p', { className: 'muted' }, [
+        `Yield target ${formatYield(round.yieldTarget)}`, termHelp('yield-target'),
+        ` · DV01 limit ${perBp(round.dv01Limit)}`, termHelp('risk-limit'),
+        ` · Loss limit ${formatDollars(round.lossLimit)} per scenario`, termHelp('loss-limit'),
+      ]),
     ]),
     el('ul', { className: 'alloc' }, rows.map((row) => row.node)),
     el('dl', { className: 'stats' }, [
       statItem({ label: 'Allocated', value: allocated }),
-      statItem({ label: 'Portfolio yield', value: yieldValue }),
-      statItem({ label: 'Mod. duration', value: duration }),
+      statItem({ label: 'Portfolio yield', value: yieldValue, term: 'ytm' }),
+      statItem({ label: 'Mod. duration', value: duration, term: 'modified-duration' }),
     ]),
     meter.node,
     el('div', { className: 'curve-row' }, [
-      el('p', { className: 'muted', text: 'DV01 by maturity ($ per bp): where your curve risk sits' }),
+      el('p', { className: 'muted' }, [
+        'DV01 by maturity ($ per bp): where your curve risk sits', termHelp('dv01-by-bucket'),
+      ]),
       el('dl', { className: 'stats stats--row stats--buckets' }, RATE_SHOCK.dv01Buckets.map((key, i) => statItem({
         label: bucketLabel(key), value: bucketValues[i],
       }))),
@@ -234,7 +243,9 @@ function debriefLines(round, evaluation) {
 function steepenerNote(scenarios) {
   const steepener = byId(scenarios, STEEPENER_ID);
   if (!steepener) return null;
-  return el('p', { className: 'muted footnote', text: `${steepener.label}: ${shiftsText(steepener.shiftsBp)}.` });
+  return el('p', { className: 'muted footnote' }, [
+    `${steepener.label}: ${shiftsText(steepener.shiftsBp)}.`, termHelp('bear-bull-steepener'),
+  ]);
 }
 
 function resultsScreen(nav, { round, allocation }) {
@@ -254,6 +265,7 @@ function resultsScreen(nav, { round, allocation }) {
   return resultsCard({
     eyebrow: 'Level 3 · Rate Shock · Results',
     details: el('div', { className: 'scenario-block' }, [
+      termRow(['stress-scenario', 'duration-estimate', 'convexity', 'loss-limit']),
       scenarioTable(evaluation, round.lossLimit),
       steepenerNote(evaluation.scenarios),
     ]),
@@ -272,12 +284,14 @@ function resultsScreen(nav, { round, allocation }) {
         value: `${yieldText(stats.yield)} (target ${formatYield(round.yieldTarget)}) `
           + `${evaluation.meetsYieldTarget ? '✓' : '✗'}`,
         tone: evaluation.meetsYieldTarget ? 'gain' : 'loss',
+        term: 'yield-target',
       },
       {
         label: 'Portfolio DV01',
         value: `${perBp(stats.dv01)} (DV01 limit ${formatDollars(round.dv01Limit)}) `
           + `${evaluation.withinDv01Limit ? '✓' : '✗'}`,
         tone: evaluation.withinDv01Limit ? 'gain' : 'loss',
+        term: 'dv01',
       },
       { label: 'Holdings', value: holdings },
       { label: 'Best score', value: `${progress.best[LEVEL]}/${RATE_SHOCK.scenarioCount}` },

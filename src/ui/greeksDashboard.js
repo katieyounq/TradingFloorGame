@@ -6,6 +6,7 @@
  */
 import { el } from './dom.js';
 import { svg } from './svg.js';
+import { termHelp } from './termHelp.js';
 
 const WIDTH = 300;
 const HEIGHT = 26;
@@ -13,7 +14,7 @@ const PAD = 10;
 const SPAN_BANDS = 3; // the bar shows target ± 3 bands
 
 /** One Greek's row. Returns { node, update(value, inBand) }. */
-function greekRow({ label, target, band, format }) {
+function greekRow({ label, term, target, band, format }) {
   const lo = target - SPAN_BANDS * band;
   const hi = target + SPAN_BANDS * band;
   const x = (v) => PAD + ((WIDTH - 2 * PAD) * (v - lo)) / (hi - lo);
@@ -31,7 +32,7 @@ function greekRow({ label, target, band, format }) {
   const status = el('span', { className: 'greek__status' });
   const node = el('div', { className: 'greek' }, [
     el('div', { className: 'greek__head' }, [
-      el('span', { className: 'greek__label', text: label }),
+      el('span', { className: 'greek__label' }, [label, term ? termHelp(term) : null]),
       value,
     ]),
     bar,
@@ -58,7 +59,7 @@ function greekRow({ label, target, band, format }) {
 }
 
 /**
- * greeks: [{ key, label, format(value, unsigned?) }]; targets and bands: { [key]: number } (from the round).
+ * greeks: [{ key, label, term?, format(value, unsigned?) }] (term: glossary id for a "?" after the label); targets and bands: { [key]: number } (from the round).
  * Returns { node, update(values, check, newCaption?) }: values from positionGreeks, check from bandCheck, and an
  * optional new caption (e.g. "after the move").
  */

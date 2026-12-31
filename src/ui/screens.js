@@ -5,6 +5,7 @@
 import { loadProgress, isDeskUnlocked } from '../contracts.js';
 import { el, button, backButton, heading } from './dom.js';
 import { getStorage } from './storage.js';
+import { glossaryScreen } from './glossaryScreen.js';
 import { DESKS, EXAM, LEVELS, levelsForDesk } from '../levels/catalog.js';
 import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
 import { YIELD_HUNTER_LEVEL } from '../levels/yieldHunter.js';
@@ -50,7 +51,10 @@ function startScreen(nav) {
     ]),
     heading(1, 'Trading Floor: Rookie Year'),
     el('p', { className: 'lead', text: 'Learn the bond and options desks by trading them.' }),
-    button('Start', () => nav.go('desks')),
+    el('div', { className: 'actions actions--center' }, [
+      button('Start', () => nav.go('desks')),
+      button('Glossary', () => nav.go('glossary', { from: 'start' }), 'btn btn--ghost'),
+    ]),
   ]);
 }
 
@@ -74,6 +78,7 @@ function deskSelectScreen(nav) {
     ]),
     el('ul', { className: 'card-list card-list--two' }, DESKS.map((desk) => el('li', {}, [card(desk)]))),
     examCard(nav, progress),
+    button('Glossary: every term explained', () => nav.go('glossary', { from: 'desks' }), 'btn btn--ghost'),
   ]);
 }
 
@@ -158,6 +163,7 @@ export const SCREENS = {
   desks: deskSelectScreen,
   levels: levelListScreen,
   level: levelScreen,
+  glossary: glossaryScreen,
   ...Object.assign({}, ...PLAYABLE_LEVELS.map((level) => level.screens)),
   ...FINAL_EXAM_SCREENS,
 };

@@ -6,6 +6,7 @@
  */
 import { el } from './dom.js';
 import { svg } from './svg.js';
+import { termHelp } from './termHelp.js';
 
 const SCALE = 1.25; // meter max as a multiple of the limit (display only)
 
@@ -20,9 +21,10 @@ function limitMark() {
 /**
  * label: what is measured ("Portfolio DV01"); limit: positive number; format(value) -> text;
  * limitLabel: name of the limit ("DV01 limit"); limitFormat(limit) -> text (defaults to format, e.g. "±$12,000/bp"
- * for a two-sided limit). Returns { node, update(value, over) }.
+ * for a two-sided limit); term: optional glossary id for a "?" after the label.
+ * Returns { node, update(value, over) }.
  */
-export function createRiskMeter({ label, limit, format, limitLabel = 'Limit', limitFormat = format }) {
+export function createRiskMeter({ label, limit, format, limitLabel = 'Limit', limitFormat = format, term = null }) {
   const max = limit * SCALE;
   const meter = el('meter', {
     className: 'risk-meter__bar',
@@ -40,7 +42,7 @@ export function createRiskMeter({ label, limit, format, limitLabel = 'Limit', li
   const status = el('span', { className: 'risk-meter__status' });
   const node = el('div', { className: 'risk-meter' }, [
     el('div', { className: 'risk-meter__head' }, [
-      el('span', { className: 'risk-meter__label', text: label }),
+      el('span', { className: 'risk-meter__label' }, [label, term ? termHelp(term) : null]),
       value,
     ]),
     el('div', { className: 'risk-meter__track' }, [meter, limitMark()]),
