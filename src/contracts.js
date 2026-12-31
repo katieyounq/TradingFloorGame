@@ -224,8 +224,11 @@
  *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20 }
  *   createPayoffRound(seed) -> Question[] = { mode: 'payoff' | 'profit', spots: number[], values: number[],
  *     strikes: number[], choices: [4 × { label, legs }], answer: index }
- *     Labels are worded by the engine (e.g. "Bull call spread: long 4400 call, short 4600 call"); premiums are
- *     unrounded — the UI rounds them for display.
+ *     Labels are worded by the engine with thousands separators (e.g. "Bull call spread: long 4,400 call, short
+ *     4,600 call"); premiums are unrounded — the UI rounds them for display. Profit-mode questions also carry
+ *     breakevens: number[] (index levels where the answer's profit is 0, ascending) and netPremium (points; + paid,
+ *     − received); payoff-mode questions have breakevens [] and netPremium null. The chart marks all strikes used by
+ *     the four choices (so markers don't reveal the answer).
  *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points), computed with payoffAt or
  *     profitAt for the answer's legs (profit-mode premiums from bsPrice, so they are realistic). Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
  *     spread, long/short straddle, long strangle. Both modes appear in every round; distractors are plausible
