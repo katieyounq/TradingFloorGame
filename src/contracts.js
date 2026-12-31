@@ -277,7 +277,8 @@
  *   HEDGE_OR_DIE: { days: 5, stepsPerDay: 6, contracts: 10, multiplier: 100, costBudgetMultiple: 1.5 }
  *   createHedgeRound(seed) -> Round = { option (ATM-ish, 7–14 calendar days to expiry), market (implied vol 15–25%),
  *     path: number[] (length days·stepsPerDay + 1), impliedVol: number[] (per step; constant except an optional
- *     single ±2–4 vol point shift mid-round), costPerUnit: 0.5 (index points per unit traded), riskLimit: 10000,
+ *     single ±1–2 vol point shift mid-round in 25% of rounds, announced by a headline), headline: string | null,
+ *     shiftStep: number | null, costPerUnit: 0.5 (index points per unit traded), riskLimit: 12000,
  *     costBudget ($ = costBudgetMultiple × the benchmark's costs on this path; known from the start) }
  *   hedgeStep(round, step) -> { daysLeft, optionValue (points per option), optionDelta (per option),
  *     suggestedHedge (index units that make the total position delta zero: contracts × optionDelta for the short
@@ -294,8 +295,9 @@
  *   benchmarkHedges(round) -> number[]   // delta-hedge once at the start of each day, hold until the next
  *   hedgeResult(round, hedges) -> { outcome, benchmark, costBudget, passed }   // costBudget = round.costBudget;
  *     passed = !breached && |outcome.attribution.costs| <= costBudget. Benchmark P&L is shown for information only.
- *     Expected (simulation): re-hedge on |delta error| >= 1 unit passes ~80%; daily ~66%; hedge once ~46%;
- *     every step almost always fails the cost budget.
+ *     Targets over 5,000 rounds: threshold rehedge (|Δ error| >= 1) >= 75% and >= daily + 4 points;
+ *     daily 65–75%; hedge once <= 55%; every step <= 25%; no hedge <= 30%. If threshold < 75%, try riskLimit 13000
+ *     before changing anything else.
  *
  * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
