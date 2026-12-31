@@ -176,6 +176,90 @@
  * src/game/progress.js: unchanged. Scores: L1 correct (bonus not stored), L2 correct, L3 evaluateRateShock().score (0–4), L4 correct.
  *   Curve Trader and the Level 1 sizing pick have no timer (judgement calls).
  *
+ * ---------------------------------------------------------------------------------------------------------------
+ * Options desk (Levels 5–8)
+ * ---------------------------------------------------------------------------------------------------------------
+ * Bond desk details:
+ *   Rate Shock scenarios become shapes: scenarios: [{ id, label, shiftsBp: { 0.25, 2, 5, 10, 30 } }] —
+ *     'bearSteepener' (3m +5, 2y +10, 5y +30, 10y +50, 30y +60), parallel +50, parallel −50, stress parallel
+ *     +100..+150. Each instrument is shocked by the shift at its own tenor. evaluateRateShock scenario rows carry
+ *     { id, label, shiftsBp, durationEst, convexityEst, fullReprice, withinLimit }.
+ *     portfolioStats also returns dv01ByTenor: { cash, 2, 5, 10, 30 } ($ per bp).
+ *     Calibration: the loss limit alone decides some rounds; no fixed allocation passes in more than ~60% of rounds.
+ *   EPISODES gain outcome: one factual line on what happened next (shown only after the trade).
+ *   Yield Hunter 'credit' bonds gain breakEvenDefaultRate = spread / 0.6 (decimal per year; null for UST and
+ *     'sameIssuer' bonds): the annual default rate at which a 60% loss-given-default wipes out the spread.
+ *   randomCurve: low-rate inversion threshold 2y < 2.5% (LOW_RATE_2Y_BP 250).
+ *
+ * Index and options: a fictional equity index "TFX 500" with European-style options (lesson must say so).
+ *   OptionSpec = { type: 'call' | 'put', strike, years };  Market = { spot, rate, divYield, vol }   (decimals)
+ *
+ * src/engine/options.js
+ *   bsPrice(option, market) -> index points per option (Black-Scholes with continuous dividend yield).
+ *     years = 0 -> intrinsic value. RangeError on spot/strike <= 0, years < 0, vol <= 0 (when years > 0).
+ *   bsGreeks(option, market) -> { delta, gamma, theta, vega }
+ *     delta per option (∂V/∂S), gamma per 1 index point, theta per calendar day (annual / 365),
+ *     vega per 1 vol point (∂V/∂σ / 100). Tests: put-call parity C − P = S·e^(−qT) − K·e^(−rT); every Greek vs
+ *     finite differences; textbook values (e.g. Hull's S 42, K 40, r 10%, σ 20%, T 0.5: call 4.76, put 0.81).
+ *   Leg = { kind: 'call' | 'put' | 'index', strike?, qty (signed: + long, − short), premium? (points per unit) }
+ *   payoffAt(legs, spotAtExpiry) -> points (ignores premiums);  profitAt(legs, spotAtExpiry) -> payoff − Σ qty·premium
+ *   skewVol({ atmVol, skew, spot, strike }) -> max(0.05, atmVol − skew · ln(strike / spot))   // put skew, skew > 0
+ *
+ * src/sim/index.js
+ *   INDEX = { name: 'TFX 500', multiplier: 100 }   // $ per index point per option or index unit
+ *   gbmPath(rng, { spot, vol, years, steps, drift = 0 }) -> number[] (length steps + 1), lognormal:
+ *     S(t+dt) = S(t) · exp((drift − ½σ²)dt + σ√dt·Z). Realism: index vol 12–35%.
+ *
+ * src/game/payoffPuzzle.js (Level 5)
+ *   PAYOFF_PUZZLE: { questions: 10, passMark: 8, secondsPerQuestion: 20 }
+ *   createPayoffRound(seed) -> Question[] = { mode: 'payoff' | 'profit', spots: number[], values: number[],
+ *     strikes: number[], choices: [4 × { label, legs }], answer: index }
+ *     spots/values: the diagram (x = index at expiry, y = payoff or profit in points), computed with payoffAt or
+ *     profitAt for the answer's legs. Q1–5 single long/short calls and puts; Q6–10 bull call spread, bear put
+ *     spread, long/short straddle, long strangle. Both modes appear in every round; distractors are plausible
+ *     (opposite side, call↔put, wrong strikes).
+ *   checkPayoff(question, index | null) -> { correct, best }; payoffResult(results) -> { correct, total, passed }
+ *
+ * src/game/priceOption.js (Level 6, market making)
+ *   PRICE_OPTION: { quotes: 8, contracts: 10, passTradedShare: 0.6, tick: 0.05 }
+ *   createQuoteRound(seed) -> Quote[] = { option, market, modelValue, uncertainty }
+ *     market.vol = your model's vol (from skewVol); modelValue = bsPrice at that vol; the true value (hidden) uses a
+ *     slightly different vol; uncertainty = typical |true − model| in points, shown to the player.
+ *   resolveQuote(quote, bid, ask) -> { customer: 'informed' | 'uninformed' | null, side: 'buys' | 'sells' | null,
+ *     price, trueValue, edge, pnl }
+ *     bid < ask, both > 0 and on the tick (RangeError otherwise). Uninformed flow arrives more often when the
+ *     spread is tight relative to uncertainty; informed flow trades only when trueValue > ask (buys) or < bid
+ *     (sells). edge = points per option in the player's favour vs trueValue; pnl = edge × contracts × multiplier.
+ *     Deterministic per quote. Calibrated: a spread of zero width loses on average; very wide spreads trade < 60%;
+ *     a sensible spread (about ± uncertainty around modelValue) passes most rounds.
+ *   quoteResult(results) -> { pnl, traded, total, tradedShare, passed }   // pnl > 0 && tradedShare >= 0.6
+ *
+ * src/game/greekGym.js (Level 7)
+ *   GREEK_GYM: { steps: 12, passShare: 0.8 }
+ *   createGreekGymRound(seed) -> Round = { market, path: number[] (spot per step, length steps + 1),
+ *     instruments: [{ id, label, kind: 'index' | 'call' | 'put', strike?, years? }]   // index units (delta only),
+ *                  a short-dated ATM option (gamma), a long-dated option (vega)
+ *     startPosition: { [id]: qty }, bands: { delta: [lo, hi], gamma: [lo, hi], vega: [lo, hi] } }
+ *   positionGreeks(round, position, step) -> { delta, gamma, vega, theta }   // option years shrink with step
+ *   bandCheck(round, greeks) -> { delta, gamma, vega, all }   // booleans
+ *   greekGymResult(round, positionsByStep: position[]) -> { inBandSteps, total, share, passed }
+ *     Calibrated: doing nothing fails; every step has a reachable in-band position.
+ *
+ * src/game/hedgeOrDie.js (Level 8)
+ *   HEDGE_OR_DIE: { days: 5, stepsPerDay: 6, contracts: 10, multiplier: 100 }
+ *   createHedgeRound(seed) -> Round = { option (1–2 weeks to expiry), market (implied vol), path: number[]
+ *     (length days·stepsPerDay + 1), impliedVol: number[] (per step; constant except possibly one shift),
+ *     costPerUnit (index points per index unit traded), riskLimit ($, positive) }
+ *     The player is short `contracts` options; the realised vol of the path differs from implied (hidden).
+ *   hedgeOutcome(round, hedges: number[], uptoStep = last) -> { pnl, attribution: { delta, gamma, theta, vega,
+ *     costs, residual }, worstPnl, breached, optionValue }
+ *     hedges[i] = index units held after the decision at step i (i = 0..uptoStep). Attribution per step summed;
+ *     delta + gamma + theta + vega + costs + residual = pnl exactly. breached = worstPnl < −riskLimit.
+ *   benchmarkHedges(round) -> number[]   // delta-hedge once at the start of each day, hold until the next
+ *   hedgeResult(round, hedges) -> { outcome, benchmark, passed }   // passed = !breached && pnl > benchmark.pnl
+ *     Calibrated: no hedging usually breaches; hedging every step usually loses to the benchmark on costs; a
+ *     sensible strategy can beat the benchmark in a fair share of rounds.
+ *
  * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
  * settings; the UI shows a friendly error screen for it.
@@ -192,3 +276,9 @@ export { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } f
 export { CURVE_TRADER, createCurveTraderRound, resolveCurveTrade, curveTraderResult } from './game/curveTrader.js';
 export { SOURCE as CURVE_DATA_SOURCE } from '../data/treasury_curves.js';
 export { loadProgress, saveProgress, recordResult, isDeskUnlocked } from './game/progress.js';
+export { bsPrice, bsGreeks, payoffAt, profitAt, skewVol } from './engine/options.js';
+export { INDEX } from './sim/index.js';
+export { PAYOFF_PUZZLE, createPayoffRound, checkPayoff, payoffResult } from './game/payoffPuzzle.js';
+export { PRICE_OPTION, createQuoteRound, resolveQuote, quoteResult } from './game/priceOption.js';
+export { GREEK_GYM, createGreekGymRound, positionGreeks, bandCheck, greekGymResult } from './game/greekGym.js';
+export { HEDGE_OR_DIE, createHedgeRound, hedgeOutcome, benchmarkHedges, hedgeResult } from './game/hedgeOrDie.js';
