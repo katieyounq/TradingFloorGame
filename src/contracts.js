@@ -321,6 +321,35 @@
  *     daily 65–75%; hedge once <= 55%; every step <= 25%; no hedge <= 30%. Measured at $11,000: 77.1 / 72.2 / 53.5 /
  *     15.5 / 28.4.
  *
+ * ---------------------------------------------------------------------------------------------------------------
+ * Final exam (draft)
+ * ---------------------------------------------------------------------------------------------------------------
+ * Options desk details:
+ *   hedgeStep adds breakEvenMove: index points per day at which the short option's gamma loss equals its theta,
+ *     √(2·|theta| / |gamma|) with theta per day and gamma per point (null at expiry).
+ *   hedgeResult adds realisedVol and impliedVol (decimals; realised from the path's log returns, annualised).
+ *   Quote adds uncertaintyVolPoints (= sigmaGap); resolveQuote adds trueVol (decimal).
+ *
+ * src/game/finalExam.js — one simulated trading day
+ *   FINAL_EXAM: { events: 8, quizQuestions: 3 }
+ *   createExamDay(seed) -> Day = {
+ *     book: { positions: [...] }      // opening book: e.g. long 10y Treasury, long a BBB 5y corporate, short index
+ *                                     // calls delta-hedged with index units
+ *     limits: { dv01, loss, delta, vega }   // desk risk limits ($ and units)
+ *     events: [{ time, headline, kind, move: { yieldsBp: {2,5,10,30}, spreadBp, indexPct, volPts },
+ *                choices: [{ id, label }] }],   // 3–4 responses per event (hedge, cut, hold, add, ...)
+ *     quiz: [{ question, choices, answer }]
+ *   }
+ *   startExam(day) -> State ; applyMove(state, eventIndex) -> State (marks the book after the headline's move)
+ *   applyChoice(state, eventIndex, choiceId) -> State (trades at realistic costs)
+ *   markBook(state) -> { pnl, dv01, cs01, delta, gamma, vega, breaches: { dv01, loss, delta, vega } }
+ *   choiceFeedback(state, eventIndex, choiceId) -> { quality: 'best' | 'ok' | 'poor', why }
+ *   examResult(state, quizAnswers) -> { pnl, breaches, decisionScore, quizScore, score (0–9999), grade }
+ *
+ * src/game/progress.js (addition)
+ *   recordExam(progress, score) -> new progress with best[9] = max and examScores: top 5 scores (numbers only,
+ *     no names or dates); loadProgress validates examScores (array of <= 5 integers 0–9999).
+ *
  * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve, createPayoffRound, createQuoteRound,
  * createGreekGymRound, resolveQuote) are capped at 10,000 attempts and
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
