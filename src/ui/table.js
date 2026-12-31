@@ -1,0 +1,32 @@
+/**
+ * Data table inside a scrollable, focusable region. With `stack: true` each row becomes a labelled card on narrow
+ * screens (styles/base.css): cells carry their column name in data-label, and explicit ARIA table roles keep the
+ * table semantics when CSS changes the display of its parts.
+ */
+import { el } from './dom.js';
+
+/**
+ * caption: string; head: string[] (first entry labels the row-header column);
+ * rows: Array<Array<{ text, className? }>> (first cell of each row is its header);
+ * label: accessible name of the scroll region; captionHidden: keep the caption for screen readers only.
+ */
+export function dataTable({ caption, head, rows, label, stack = false, compact = false, captionHidden = false }) {
+  const classes = ['data-table', stack ? 'data-table--stack' : '', compact ? 'data-table--compact' : ''];
+  const role = (name) => (stack ? { role: name } : {});
+  const table = el('table', { className: classes.filter(Boolean).join(' '), attrs: role('table') }, [
+    el('caption', { className: captionHidden ? 'visually-hidden' : '', text: caption }),
+    el('thead', { attrs: role('rowgroup') }, [el('tr', { attrs: role('row') }, head.map((text) => el('th', {
+      text, attrs: { scope: 'col', ...role('columnheader') },
+    })))]),
+    el('tbody', { attrs: role('rowgroup') }, rows.map((cells) => el('tr', { attrs: role('row') }, cells.map(
+      (cell, i) => el(i === 0 ? 'th' : 'td', {
+        className: cell.className || '',
+        text: cell.text,
+        attrs: i === 0
+          ? { scope: 'row', ...role('rowheader') }
+          : { 'data-label': head[i], ...role('cell') },
+      }),
+    )))),
+  ]);
+  return el('div', { className: 'table-wrap', attrs: { role: 'region', 'aria-label': label, tabindex: '0' } }, [table]);
+}

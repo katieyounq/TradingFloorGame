@@ -17,6 +17,9 @@
   --color-highlight-hover: #ffd36e;
   --color-on-highlight: #14100a;
   --color-focus: #8cc8ff;
+  /* Chart series (validated for CVD separation on the dark surface) */
+  --color-series-now: #338ced;
+  --color-series-next: #e76624;
 
   /* Type */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -567,6 +570,558 @@ button.card:hover {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+/* Level 1: P&L sizing bonus */
+
+.sizing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sizing__prompt {
+  font-weight: 600;
+}
+
+.sizing__choices {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 30rem) {
+  .sizing__choices {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.choice--size {
+  min-height: 4.5rem;
+}
+
+.choice--size .choice__label {
+  font-size: var(--text-lg);
+}
+
+.choice__detail {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* Level 2: bond cards */
+
+.bond-grid {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 36rem) {
+  .bond-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.bond {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast), background-color var(--duration-fast);
+}
+
+.bond:hover:not(:disabled) {
+  border-color: var(--color-highlight);
+  background: var(--color-surface-raised);
+}
+
+.bond:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.bond--best {
+  border-color: var(--color-gain);
+}
+
+.bond--wrong {
+  border-color: var(--color-loss);
+}
+
+.bond__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bond__key {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.bond__label {
+  font-weight: 700;
+}
+
+.bond__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bond__fact {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.bond__fact-label {
+  color: var(--color-text-muted);
+}
+
+.bond__fact-value {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.bond__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bond__tags:empty,
+.bond__ytm:empty,
+.bond__note:empty {
+  display: none;
+}
+
+.bond__ytm {
+  color: var(--color-highlight);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.bond__note {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.badge,
+.tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge--treasury {
+  border-color: var(--color-text-muted);
+}
+
+.badge--credit {
+  border-color: var(--color-highlight);
+  color: var(--color-highlight);
+}
+
+.footnote {
+  font-size: var(--text-xs);
+}
+
+.curve-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.stats--row {
+  grid-template-columns: repeat(3, 1fr);
+  padding: var(--space-2) var(--space-3);
+}
+
+.stats--row .stats__item {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.bond--best .tag {
+  border-color: var(--color-gain);
+}
+
+/* Level 3: portfolio builder and risk meter */
+
+.alloc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.alloc__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.alloc__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 12rem;
+}
+
+.alloc__name {
+  font-weight: 700;
+}
+
+.alloc__facts {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.alloc__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.alloc__step {
+  min-width: var(--tap-min);
+  padding-inline: var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.alloc__amount {
+  min-width: 3.5rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: center;
+}
+
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.risk-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.risk-meter--over {
+  border-color: var(--color-loss);
+}
+
+.risk-meter__head,
+.risk-meter__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.risk-meter__label {
+  color: var(--color-text-muted);
+}
+
+.risk-meter__value,
+.risk-meter__status {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.risk-meter__status {
+  color: var(--color-gain);
+}
+
+.risk-meter--over .risk-meter__status {
+  color: var(--color-loss);
+}
+
+.risk-meter__track {
+  position: relative;
+}
+
+/* Limit mark: an SVG over the track; riskMeter.js places the line from the meter's scale. */
+.risk-meter__limit {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 8px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.risk-meter__limit line {
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+.risk-meter__bar {
+  display: block;
+  width: 100%;
+  height: 0.875rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.risk-meter__bar::-webkit-meter-bar {
+  height: 0.875rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.risk-meter__bar::-webkit-meter-optimum-value {
+  background: var(--color-gain);
+  border-radius: var(--radius-sm);
+}
+
+.risk-meter__bar::-webkit-meter-suboptimum-value {
+  background: var(--color-highlight);
+  border-radius: var(--radius-sm);
+}
+
+.risk-meter__bar::-webkit-meter-even-less-good-value {
+  background: var(--color-loss);
+  border-radius: var(--radius-sm);
+}
+
+.risk-meter__bar:-moz-meter-optimum::-moz-meter-bar {
+  background: var(--color-gain);
+}
+
+.risk-meter__bar:-moz-meter-sub-optimum::-moz-meter-bar {
+  background: var(--color-highlight);
+}
+
+.risk-meter__bar:-moz-meter-sub-sub-optimum::-moz-meter-bar {
+  background: var(--color-loss);
+}
+
+/* Tables (scenario results, trades, curve yields) */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.data-table caption {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  text-align: left;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-2);
+  border-top: 1px solid var(--color-surface-raised);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.data-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.data-table th[scope="row"],
+.data-table thead th:first-child {
+  text-align: left;
+}
+
+.data-table thead th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.data-table--compact th,
+.data-table--compact td {
+  padding: var(--space-1) var(--space-2);
+}
+
+/* Stacked tables: on narrow screens each row becomes a card; cells show their column name from data-label. */
+@media (max-width: 34rem) {
+  .data-table--stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .data-table--stack tr,
+  .data-table--stack th[scope="row"],
+  .data-table--stack td {
+    display: block;
+  }
+
+  .data-table--stack tbody tr {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .data-table--stack th[scope="row"] {
+    border-top: 0;
+    font-size: var(--text-sm);
+  }
+
+  .data-table--stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    border-top: 0;
+    padding-block: var(--space-1);
+  }
+
+  .data-table--stack td::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-weight: 400;
+  }
+}
+
+/* Level 4: yield-curve chart. Series colours validated for the dark surface (CVD-separated);
+   the next-date curve is also dashed, so identity never relies on colour alone. */
+
+.curve-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.curve-chart__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.curve-chart__grid {
+  stroke: var(--color-surface-raised);
+  stroke-width: 1;
+}
+
+.curve-chart__axis {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.curve-chart__tick,
+.curve-chart__axis-title {
+  fill: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.curve-chart__axis-title {
+  font-family: var(--font-sans);
+}
+
+.curve-chart__line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.curve-chart__line--now,
+.curve-chart__dot--now {
+  stroke: var(--color-series-now);
+}
+
+.curve-chart__line--next,
+.curve-chart__dot--next {
+  stroke: var(--color-series-next);
+}
+
+.curve-chart__line--next {
+  stroke-dasharray: 6 4;
+}
+
+.curve-chart__dot {
+  fill: var(--color-surface);
+  stroke-width: 2;
+}
+
+.curve-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.curve-chart__key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.curve-chart__key::before {
+  content: "";
+  width: 1.5rem;
+  border-top: 3px solid var(--color-series-now);
+}
+
+.curve-chart__key--next::before {
+  border-top: 3px dashed var(--color-series-next);
+}
+
+.choice--steepener .choice__label,
+.choice--flattener .choice__label {
+  color: var(--color-text);
+}
+
+.choice--steepener:hover,
+.choice--flattener:hover {
+  border-color: var(--color-highlight);
 }
 
 /* Motion preferences */

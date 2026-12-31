@@ -1,33 +1,26 @@
 /**
- * Level 1 "Price Check": builds a seeded round of yield moves and scores the player's up/down calls.
- * Yields and moves are generated as whole basis points and converted to decimals once, so displayed yields
- * never carry floating-point noise (e.g. 0.0425, not 0.042499999).
+ * Level 1 "Price Check": builds a seeded round of yield moves and scores the player's up/down calls and, on the
+ * last questions, P&L sizing calls. Each round uses one random Treasury curve, so the yields of different maturities
+ * form a plausible market. Yields and moves are whole basis points converted to decimals once, so
+ * displayed yields never carry floating-point noise (e.g. 0.0425, not 0.042499999).
  */
-import { createRng } from '../sim/random.js';
-import { bondPrice } from '../engine/bonds.js';
+import { createRng, randomInt, shuffle } from '../sim/random.js';
+import { randomCurve, dailyMoveBp, auctionCouponRate, MIN_YIELD_BP, MAX_YIELD_BP } from '../sim/yields.js';
+import { bondPrice, toThirtySeconds } from '../engine/bonds.js';
+import { BP_PER_UNIT } from '../engine/units.js';
 
-export const PRICE_CHECK = Object.freeze({ questions: 10, passMark: 8, secondsPerQuestion: 8, face: 1000000 });
+export const PRICE_CHECK = Object.freeze({
+  questions: 10, passMark: 8, secondsPerQuestion: 8, face: 1000000, sizingQuestions: 3,
+});
 
 const MATURITIES = [2, 5, 10, 30];
 const FREQUENCY = 2;
-const MIN_YIELD_BP = 50;
-const MAX_YIELD_BP = 600;
-const BP_PER_UNIT = 10000;
-// Normal day vs big data day: 80% of moves are 1–15 bp, 20% are 16–30 bp.
-const NORMAL_DAY_SHARE = 0.8;
-
-function randomInt(rng, min, max) {
-  return min + Math.floor(rng.next() * (max - min + 1));
-}
-
-function shuffle(rng, items) {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = randomInt(rng, 0, i);
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
+// |pnl| ranges on $1mm: a 2y move is almost always under $5k, a 30y move usually over $20k.
+const SIZING_RANGES = Object.freeze([
+  Object.freeze({ label: 'Under $5k', min: 0, max: 5000 }),
+  Object.freeze({ label: '$5k–$20k', min: 5000, max: 20000 }),
+  Object.freeze({ label: 'Over $20k', min: 20000, max: Infinity }),
+]);
 
 /** Each maturity twice, the remaining slots drawn at random, in shuffled order. */
 function roundMaturities(rng) {
@@ -36,23 +29,15 @@ function roundMaturities(rng) {
   return shuffle(rng, base);
 }
 
-function moveSizeBp(rng) {
-  return rng.next() < NORMAL_DAY_SHARE ? randomInt(rng, 1, 15) : randomInt(rng, 16, 30);
+/** Index of the sizing range containing |pnl| (min inclusive, max exclusive). */
+function sizingAnswer(pnl) {
+  const size = Math.abs(pnl);
+  return SIZING_RANGES.findIndex((range) => size >= range.min && size < range.max);
 }
 
-/**
- * Coupon of a recently auctioned Treasury: the highest 1/8% step (12.5 bp) not above the yield.
- * Integer arithmetic (bp * 2 / 25 = number of eighths), then one division, so the rate is a clean decimal.
- */
-function auctionCouponRate(yieldBp) {
-  const eighths = Math.floor((yieldBp * 2) / 25);
-  return (eighths * 125) / 100000;
-}
-
-function createQuestion(rng, years) {
-  const oldBp = randomInt(rng, MIN_YIELD_BP, MAX_YIELD_BP);
-  const size = moveSizeBp(rng);
-  let moveBp = rng.next() < 0.5 ? size : -size;
+function createQuestion(rng, curve, years, withSizing) {
+  const oldBp = Math.round(curve.yields[years] * BP_PER_UNIT);
+  let moveBp = dailyMoveBp(rng);
   if (oldBp + moveBp < MIN_YIELD_BP || oldBp + moveBp > MAX_YIELD_BP) moveBp = -moveBp;
 
   const bond = { couponRate: auctionCouponRate(oldBp), years, frequency: FREQUENCY };
@@ -60,8 +45,7 @@ function createQuestion(rng, years) {
   const newYield = (oldBp + moveBp) / BP_PER_UNIT;
   const oldPrice = bondPrice({ ...bond, yieldRate: oldYield });
   const newPrice = bondPrice({ ...bond, yieldRate: newYield });
-
-  return {
+  const question = {
     bond,
     face: PRICE_CHECK.face,
     oldYield,
@@ -69,19 +53,29 @@ function createQuestion(rng, years) {
     moveBp,
     oldPrice,
     newPrice,
+    oldPrice32: toThirtySeconds(oldPrice),
+    newPrice32: toThirtySeconds(newPrice),
     answer: newPrice > oldPrice ? 'up' : 'down',
   };
+  if (withSizing) {
+    const pnl = ((newPrice - oldPrice) * PRICE_CHECK.face) / 100;
+    question.sizing = { ranges: SIZING_RANGES, answer: sizingAnswer(pnl) };
+  }
+  return question;
 }
 
 /**
- * Builds a Price Check round. Deterministic per seed.
+ * Builds a Price Check round. Deterministic per seed. All questions start from one random curve: a question's
+ * oldYield is that curve's yield at its maturity. The last PRICE_CHECK.sizingQuestions questions carry `sizing`.
  * @param {number} seed integer
  * @returns {object[]} PRICE_CHECK.questions questions (see src/contracts.js for the Question shape and units)
  * @throws {TypeError} if seed is not an integer
  */
 export function createPriceCheckRound(seed) {
   const rng = createRng(seed);
-  return roundMaturities(rng).map((years) => createQuestion(rng, years));
+  const curve = randomCurve(rng);
+  const firstSizing = PRICE_CHECK.questions - PRICE_CHECK.sizingQuestions;
+  return roundMaturities(rng).map((years, index) => createQuestion(rng, curve, years, index >= firstSizing));
 }
 
 /**
@@ -103,10 +97,22 @@ export function checkAnswer(question, choice) {
 }
 
 /**
- * @param {Array<{ correct: boolean }>} results
- * @returns {{ correct: number, total: number, passed: boolean }} passed when correct >= PRICE_CHECK.passMark
+ * Scores one P&L sizing call.
+ * @param {object} question a Question from createPriceCheckRound
+ * @param {number|null} rangeIndex index into question.sizing.ranges; null = timed out (wrong)
+ * @returns {boolean} true if the range contains |pnl|; false if wrong, timed out or the question has no sizing
+ */
+export function checkSizing(question, rangeIndex) {
+  return question.sizing !== undefined && rangeIndex === question.sizing.answer;
+}
+
+/**
+ * @param {Array<{ correct: boolean, sizingCorrect?: boolean }>} results
+ * @returns {{ correct: number, total: number, passed: boolean, bonus: number }}
+ *   passed when correct >= PRICE_CHECK.passMark; bonus = number of correct sizing calls (not needed to pass)
  */
 export function roundResult(results) {
   const correct = results.filter((result) => result.correct === true).length;
-  return { correct, total: results.length, passed: correct >= PRICE_CHECK.passMark };
+  const bonus = results.filter((result) => result.sizingCorrect === true).length;
+  return { correct, total: results.length, passed: correct >= PRICE_CHECK.passMark, bonus };
 }

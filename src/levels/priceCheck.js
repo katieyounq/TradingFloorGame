@@ -1,24 +1,27 @@
 /**
  * Level 1 "Price Check": lesson card, timed round and results screen.
- * Every number shown comes from the contract (question fields and checkAnswer); this file only formats it.
+ * Every number shown comes from the contract (question fields, checkAnswer, checkSizing); this file only formats it.
+ * The last PRICE_CHECK.sizingQuestions questions add a P&L-sizing pick after the direction call (bonus score).
  */
-import {
-  PRICE_CHECK, createPriceCheckRound, checkAnswer, roundResult, loadProgress, saveProgress, recordResult,
-} from '../contracts.js';
-import { el, button, backButton, heading } from '../ui/dom.js';
+import { PRICE_CHECK, createPriceCheckRound, checkAnswer, checkSizing, roundResult } from '../contracts.js';
+import { el, backButton, heading } from '../ui/dom.js';
 import { lessonCard } from '../ui/lessonCard.js';
 import { resultsCard } from '../ui/resultsCard.js';
 import { createScoreBar } from '../ui/scoreBar.js';
 import { statItem } from '../ui/stats.js';
 import { createCountdown } from '../ui/countdown.js';
-import { getStorage } from '../ui/storage.js';
+import {
+  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+} from './shared.js';
 import {
   formatYield, formatCoupon, formatBp, formatPrice, formatPoints, formatSignedDollars, formatDollars, formatFace,
   plural,
 } from '../ui/format.js';
 
 const LEVEL = 1;
+const DESK = 'bonds';
 const KEY_CHOICES = { ArrowUp: 'up', ArrowDown: 'down', u: 'up', U: 'up', d: 'down', D: 'down' };
+const SIZING_KEYS = { 1: 0, 2: 1, 3: 2 };
 
 function bondLabel(bond) {
   return `${bond.years}-year Treasury, ${formatCoupon(bond.couponRate)} coupon`;
@@ -42,30 +45,34 @@ function lessonScreen(nav) {
     points: [
       'Yields up, prices down. Yields down, prices up. Always opposite.',
       'Why: a bond pays a fixed coupon. When new bonds yield more, yours is worth less, so its price falls.',
-      'Longer maturity, bigger move: on $1mm, 1 bp is worth about $200 on a 2-year and $1,500–2,500 on a 30-year.',
-      '1 basis point (bp) = 0.01%.',
+      'Yields move in basis points: 1 basis point (bp) = 0.01%.',
+      'Longer maturity, bigger move: on $1mm, 1 bp is worth about $200 on a 2-year, $450 on a 5-year, $850 on a '
+        + '10-year and $1,500–2,500 on a 30-year.',
+      'Treasury prices are quoted per 100 face in 32nds: 99-24 = 99 + 24/32, and a + adds half a 32nd '
+        + '(99-24+ = 99.765625).',
     ],
     callout: `You're long ${face} face of a Treasury. The yield moves: call the price, ▲ or ▼. `
       + `${PRICE_CHECK.questions} calls, ${PRICE_CHECK.secondsPerQuestion} seconds each, `
-      + `${PRICE_CHECK.passMark} right to pass.`,
+      + `${PRICE_CHECK.passMark} right to pass. Bonus: on the last ${PRICE_CHECK.sizingQuestions}, `
+      + 'also size the P&L.',
     actionLabel: 'Start round',
     onAction: () => nav.go('priceCheck.round'),
-    onBack: () => nav.go('levels', { deskId: 'bonds' }),
+    onBack: () => goToDesk(nav, DESK),
   });
 }
 
 function roundScreen(nav) {
-  const questions = createPriceCheckRound(Math.floor(Date.now() % 2147483647));
-  const outcomes = []; // { question, choice, result }
+  const questions = createPriceCheckRound(newSeed());
+  const outcomes = []; // { question, choice, result, sizingChoice?, sizingCorrect? }
   let index = 0;
-  let answering = false;
+  let phase = 'direction'; // 'direction' -> ('sizing' ->) 'reveal'
 
   const scoreBar = createScoreBar(questions.length);
   const countdown = createCountdown(PRICE_CHECK.secondsPerQuestion);
   const title = heading(2, '');
   const move = el('p', { className: 'question__move', attrs: { id: 'question-move' } });
   title.setAttribute('aria-describedby', 'question-move');
-  const live = el('div', { className: 'visually-hidden', attrs: { 'aria-live': 'polite', role: 'status' } });
+  const live = liveRegion();
 
   const choiceButton = (choice, symbol, label, keys) => el('button', {
     className: `choice choice--${choice}`,
@@ -83,6 +90,15 @@ function roundScreen(nav) {
     choiceButton('up', '▲', 'Price up', 'U ArrowUp'),
     choiceButton('down', '▼', 'Price down', 'D ArrowDown'),
   ]);
+  const sizingButtons = el('div', { className: 'sizing__choices' });
+  const sizing = el('div', { className: 'sizing' }, [
+    el('p', {
+      className: 'sizing__prompt',
+      text: `Bonus: how big is the P&L on ${formatFace(PRICE_CHECK.face)}, up or down?`,
+    }),
+    el('p', { className: 'muted', text: 'Hint: DV01 (about $ per bp) × bp moved.' }),
+    sizingButtons,
+  ]);
   const reveal = el('div', { className: 'reveal' });
 
   function updateScore() {
@@ -90,14 +106,21 @@ function roundScreen(nav) {
     scoreBar.update(index + 1, results, roundResult(results).correct);
   }
 
+  function hideAll() {
+    choices.hidden = true;
+    countdown.node.hidden = true;
+    sizing.hidden = true;
+    reveal.hidden = true;
+  }
+
   function showQuestion() {
     const question = questions[index];
-    answering = true;
+    phase = 'direction';
     title.textContent = bondLabel(question.bond);
     move.textContent = moveLabel(question);
     updateScore();
     reveal.replaceChildren();
-    reveal.hidden = true;
+    hideAll();
     choices.hidden = false;
     countdown.node.hidden = false;
     live.textContent = '';
@@ -106,40 +129,76 @@ function roundScreen(nav) {
   }
 
   function answer(choice) {
-    if (!answering) return;
-    answering = false;
+    if (phase !== 'direction') return;
     countdown.stop();
     const question = questions[index];
-    const result = checkAnswer(question, choice);
-    outcomes.push({ question, choice, result });
-    updateScore();
-    showReveal(question, choice, result);
+    const outcome = { question, choice, result: checkAnswer(question, choice) };
+    outcomes.push(outcome);
+    if (question.sizing) showSizing(question, choice);
+    else showReveal(outcome);
   }
 
-  function showReveal(question, choice, result) {
-    let verdict = result.correct ? 'Correct' : 'Wrong';
-    if (choice === null) verdict = 'Time\'s up';
-    const isLast = index === questions.length - 1;
+  /** The P&L-sizing pick: shown after the direction call, before anything is revealed. */
+  function showSizing(question, choice) {
+    phase = 'sizing';
+    hideAll();
+    sizingButtons.replaceChildren(...question.sizing.ranges.map((range, i) => el('button', {
+      className: 'choice choice--size',
+      attrs: { type: 'button', 'aria-keyshortcuts': String(i + 1) },
+      onClick: () => size(i),
+    }, [
+      el('span', { className: 'choice__label', text: range.label }),
+      el('span', { className: 'choice__hint', text: `${i + 1}`, attrs: { 'aria-hidden': 'true' } }),
+    ])));
+    sizing.hidden = false;
+    const called = choice === null ? 'Time\'s up on the call' : `You called price ${choice}`;
+    live.textContent = `${called}. Bonus: pick the size of the P&L, 1 to 3.`;
+    sizingButtons.firstChild.focus();
+  }
+
+  function size(rangeIndex) {
+    if (phase !== 'sizing') return;
+    const outcome = outcomes[outcomes.length - 1];
+    outcome.sizingChoice = rangeIndex;
+    outcome.sizingCorrect = checkSizing(outcome.question, rangeIndex);
+    outcome.result = { ...outcome.result, sizingCorrect: outcome.sizingCorrect };
+    showReveal(outcome);
+  }
+
+  function sizingLine(outcome) {
+    if (outcome.sizingChoice === undefined) return '';
+    const { ranges, answer: right } = outcome.question.sizing;
+    if (outcome.sizingCorrect) return `Bonus ✓: "${ranges[right].label}" was the right size.`;
+    return `Bonus ✗: you picked "${ranges[outcome.sizingChoice].label}"; `
+      + `the right range was "${ranges[right].label}".`;
+  }
+
+  function showReveal({ question, choice, result, ...sizingOutcome }) {
+    phase = 'reveal';
+    updateScore();
     const face = formatFace(question.face);
-    const next = button(isLast ? 'See results' : 'Next question', () => {
-      if (isLast) nav.go('priceCheck.results', { outcomes });
-      else {
+    const sizeText = sizingLine({ question, ...sizingOutcome });
+    const block = revealBlock({
+      correct: result.correct,
+      timedOut: choice === null,
+      why: ruleLine(question),
+      isLast: index === questions.length - 1,
+      nextLabel: 'Next question',
+      onNext: () => {
         index += 1;
         showQuestion();
-      }
-    }, 'btn btn--primary btn--wide');
-
-    reveal.replaceChildren(
-      el('p', {
-        className: result.correct ? 'reveal__verdict tone-gain' : 'reveal__verdict tone-loss',
-        text: `${result.correct ? '✓' : '✗'} ${verdict}`,
-      }),
-      el('p', { className: 'reveal__rule', text: ruleLine(question) }),
-      el('dl', { className: 'stats' }, [
+      },
+      onFinish: () => nav.go('priceCheck.results', { outcomes }),
+      extra: [
+        sizeText
+          ? el('p', { className: sizingOutcome.sizingCorrect ? 'tone-gain' : 'tone-loss', text: sizeText })
+          : null,
+        el('dl', { className: 'stats' }, [
         statItem({
           label: 'Price per 100',
           value: `${formatPrice(question.oldPrice)} → ${formatPrice(question.newPrice)}`,
         }),
+        statItem({ label: 'In 32nds', value: `${question.oldPrice32} → ${question.newPrice32}` }),
         statItem({
           label: 'Change',
           value: formatPoints(result.priceChange),
@@ -150,37 +209,33 @@ function roundScreen(nav) {
           value: formatSignedDollars(result.pnl),
           tone: result.pnl < 0 ? 'loss' : 'gain',
         }),
-        statItem({ label: 'DV01 (≈)', value: `${formatDollars(result.dollarsPerBp)} per bp on ${face}` }),
-      ]),
-      next,
-    );
-    choices.hidden = true;
-    countdown.node.hidden = true;
+          statItem({ label: 'DV01 (≈)', value: `${formatDollars(result.dollarsPerBp)} per bp on ${face}` }),
+        ]),
+      ],
+    });
+    reveal.replaceChildren(...block.children);
+    hideAll();
     reveal.hidden = false;
-    live.textContent = `${verdict}. ${ruleLine(question)} P&L ${formatSignedDollars(result.pnl)}.`;
-    next.focus();
+    live.textContent = `${block.verdict}. ${ruleLine(question)} P&L ${formatSignedDollars(result.pnl)}. ${sizeText}`
+      .trim();
+    block.next.focus();
   }
 
-  function onKey(event) {
-    if (!answering || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-    const choice = KEY_CHOICES[event.key];
-    if (!choice) return;
-    event.preventDefault();
-    answer(choice);
-  }
-
-  document.addEventListener('keydown', onKey);
-  nav.onLeave(() => {
-    countdown.stop();
-    document.removeEventListener('keydown', onKey);
+  bindKeys(nav, (key) => {
+    if (phase === 'direction' && KEY_CHOICES[key]) answer(KEY_CHOICES[key]);
+    else if (phase === 'sizing' && SIZING_KEYS[key] !== undefined) size(SIZING_KEYS[key]);
+    else return false;
+    return true;
   });
+  nav.onLeave(() => countdown.stop());
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => nav.go('levels', { deskId: 'bonds' })),
+    backButton(() => goToDesk(nav, DESK)),
     scoreBar.node,
     el('div', { className: 'question' }, [title, move]),
     countdown.node,
     choices,
+    sizing,
     reveal,
     live,
   ]);
@@ -220,26 +275,37 @@ function missesLine(outcomes) {
   return `${parts.join('; ')}. Remember: yield up = price down, yield down = price up.`;
 }
 
+/** Debrief line about the sizing bonus misses ('' if none were missed). */
+function sizingDebrief(outcomes) {
+  const missed = outcomes.filter((o) => o.sizingChoice !== undefined && !o.sizingCorrect);
+  if (missed.length === 0) return '';
+  const { question, result } = missed[0];
+  return `Sizing: the ${question.bond.years}-year moved ${formatBp(question.moveBp)} at about `
+    + `${formatDollars(result.dollarsPerBp)} per bp, so ${formatSignedDollars(result.pnl)}. `
+    + 'Size P&L as DV01 × bp.';
+}
+
 function resultsScreen(nav, { outcomes }) {
+  // Bonus picks travel in each result as sizingCorrect, as roundResult expects.
   const summary = roundResult(outcomes.map((o) => o.result));
-  const storage = getStorage();
-  const progress = recordResult(loadProgress(storage), LEVEL, { correct: summary.correct, passed: summary.passed });
-  const saved = saveProgress(storage, progress);
+  const { progress, saved } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
 
   const biggest = outcomes.reduce((a, b) => (Math.abs(b.result.pnl) > Math.abs(a.result.pnl) ? b : a));
   const best = progress.best[LEVEL];
-
-  const actions = [button('Retry', () => nav.go('priceCheck.round'))];
-  if (summary.passed) actions.push(button('Next level', () => nav.go('level', { levelNumber: LEVEL + 1 })));
-  actions.push(button('Back to levels', () => nav.go('levels', { deskId: 'bonds' }), 'btn btn--ghost'));
+  const actions = resultActions(nav, {
+    level: LEVEL, deskId: DESK, retryScreen: 'priceCheck.round', passed: summary.passed,
+  });
 
   return resultsCard({
     eyebrow: 'Level 1 · Price Check · Results',
     score: `${summary.correct}/${summary.total} correct`,
     passed: summary.passed,
-    verdict: summary.passed
-      ? `Passed: ${PRICE_CHECK.passMark} needed. Level 2 unlocked.`
-      : `Not yet: you need ${PRICE_CHECK.passMark} of ${summary.total} to pass.`,
+    verdict: verdictLine({
+      passed: summary.passed,
+      level: LEVEL,
+      rule: `${PRICE_CHECK.passMark} needed`,
+      notYet: `you need ${PRICE_CHECK.passMark} of ${summary.total} to pass`,
+    }),
     stats: [
       {
         label: 'Biggest P&L swing',
@@ -247,10 +313,11 @@ function resultsScreen(nav, { outcomes }) {
           + `${formatBp(biggest.question.moveBp)})`,
         tone: biggest.result.pnl < 0 ? 'loss' : 'gain',
       },
+      { label: 'P&L sizing (not needed to pass)', value: `Bonus ${summary.bonus}/${PRICE_CHECK.sizingQuestions}` },
       { label: 'Best score', value: `${best}/${summary.total}` },
     ],
-    debrief: [maturityLine(outcomes), missesLine(outcomes)].filter(Boolean),
-    note: saved ? '' : 'Progress could not be saved in this browser.',
+    debrief: [maturityLine(outcomes), missesLine(outcomes), sizingDebrief(outcomes)].filter(Boolean),
+    note: saveNote(saved),
     actions,
   });
 }

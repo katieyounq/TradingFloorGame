@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng } from '../src/sim/random.js';
+import { createRng, randomInt, shuffle, drawUntilValid } from '../src/sim/random.js';
 
 function draws(rng, count) {
   return Array.from({ length: count }, () => rng.next());
@@ -44,4 +44,30 @@ test('non-integer seed throws TypeError', () => {
   for (const seed of [1.5, '1', NaN, Infinity, undefined, null]) {
     assert.throws(() => createRng(seed), TypeError);
   }
+});
+
+test('randomInt covers [min, max] inclusive and nothing else', () => {
+  const rng = createRng(21);
+  const seen = new Set(Array.from({ length: 2000 }, () => randomInt(rng, -2, 3)));
+  assert.deepEqual([...seen].sort((a, b) => a - b), [-2, -1, 0, 1, 2, 3]);
+  assert.equal(randomInt(createRng(1), 7, 7), 7);
+});
+
+test('shuffle returns a new array with the same items and leaves the input unchanged', () => {
+  const items = [1, 2, 3, 4, 5, 6];
+  const result = shuffle(createRng(4), items);
+  assert.deepEqual(items, [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual([...result].sort((a, b) => a - b), items);
+  assert.notDeepEqual(result, items, 'seed 4 changes the order');
+  assert.deepEqual(shuffle(createRng(4), items), result, 'deterministic');
+});
+
+test('drawUntilValid returns the first non-null draw and throws, naming generator and seed, at the cap', () => {
+  let calls = 0;
+  assert.equal(drawUntilValid('test', 1, () => (++calls < 3 ? null : 'ok')), 'ok');
+  assert.equal(calls, 3);
+  calls = 0;
+  assert.throws(() => drawUntilValid('impossible generator', 77, () => { calls += 1; return null; }),
+    (error) => error instanceof Error && /impossible generator/.test(error.message) && /seed 77/.test(error.message));
+  assert.equal(calls, 10000);
 });

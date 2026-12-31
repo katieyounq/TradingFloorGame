@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PRICE_CHECK, createPriceCheckRound, checkAnswer, roundResult } from '../src/game/priceCheck.js';
-import { bondPrice } from '../src/engine/bonds.js';
+import { PRICE_CHECK, createPriceCheckRound, checkAnswer, checkSizing, roundResult } from '../src/game/priceCheck.js';
+import { bondPrice, toThirtySeconds } from '../src/engine/bonds.js';
+import { createRng } from '../src/sim/random.js';
+import { randomCurve } from '../src/sim/yields.js';
+import { isWholeBp } from './helpers.js';
 
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 1);
 const allQuestions = SEEDS.flatMap((seed) => createPriceCheckRound(seed));
-
-function isWholeBp(rate) {
-  return rate === Math.round(rate * 10000) / 10000;
-}
 
 function questionAt(years, yieldRate, moveBp) {
   const bond = { couponRate: 0.04, years, frequency: 2 };
@@ -19,7 +18,7 @@ function questionAt(years, yieldRate, moveBp) {
 }
 
 test('PRICE_CHECK constants match the contract', () => {
-  assert.deepEqual({ ...PRICE_CHECK }, { questions: 10, passMark: 8, secondsPerQuestion: 8, face: 1000000 });
+  assert.deepEqual({ ...PRICE_CHECK }, { questions: 10, passMark: 8, secondsPerQuestion: 8, face: 1000000, sizingQuestions: 3 });
 });
 
 test('same seed gives the same round; different seeds differ', () => {
@@ -124,7 +123,64 @@ test('dollarsPerBp matches DV01 references and grows with maturity', () => {
 
 test('roundResult: 8 of 10 passes, 7 of 10 fails', () => {
   const results = (correct) => Array.from({ length: 10 }, (_, i) => ({ correct: i < correct }));
-  assert.deepEqual(roundResult(results(8)), { correct: 8, total: 10, passed: true });
-  assert.deepEqual(roundResult(results(7)), { correct: 7, total: 10, passed: false });
-  assert.deepEqual(roundResult(results(10)), { correct: 10, total: 10, passed: true });
+  assert.deepEqual(roundResult(results(8)), { correct: 8, total: 10, passed: true, bonus: 0 });
+  assert.deepEqual(roundResult(results(7)), { correct: 7, total: 10, passed: false, bonus: 0 });
+  assert.deepEqual(roundResult(results(10)), { correct: 10, total: 10, passed: true, bonus: 0 });
+});
+
+test('roundResult: bonus counts correct sizing calls and does not affect passing', () => {
+  const results = Array.from({ length: 10 }, (_, i) => ({ correct: i < 7, ...(i >= 7 ? { sizingCorrect: i !== 8 } : {}) }));
+  assert.deepEqual(roundResult(results), { correct: 7, total: 10, passed: false, bonus: 2 });
+});
+
+test('one curve per round: each oldYield is the round curve at that maturity, 30y >= 1%', () => {
+  for (const seed of SEEDS) {
+    const curve = randomCurve(createRng(seed));
+    for (const q of createPriceCheckRound(seed)) {
+      assert.equal(q.oldYield, curve.yields[q.bond.years], `seed ${seed} ${q.bond.years}y`);
+      if (q.bond.years === 30) assert.ok(q.oldYield >= 0.01);
+    }
+  }
+});
+
+test('prices are also given in 32nds', () => {
+  for (const q of allQuestions.slice(0, 500)) {
+    assert.equal(q.oldPrice32, toThirtySeconds(q.oldPrice));
+    assert.equal(q.newPrice32, toThirtySeconds(q.newPrice));
+  }
+});
+
+test('only the last 3 questions carry sizing, with 3 ascending ranges and the range holding |pnl|', () => {
+  for (const seed of SEEDS) {
+    const round = createPriceCheckRound(seed);
+    round.forEach((q, i) => assert.equal(q.sizing !== undefined, i >= 7, `seed ${seed} question ${i}`));
+    for (const q of round.slice(7)) {
+      const { ranges, answer } = q.sizing;
+      assert.equal(ranges.length, 3);
+      ranges.forEach((range, i) => {
+        assert.equal(typeof range.label, 'string');
+        assert.ok(range.min < range.max);
+        if (i > 0) assert.equal(range.min, ranges[i - 1].max, 'ranges are contiguous and ascending');
+      });
+      const size = Math.abs(checkAnswer(q, null).pnl);
+      assert.ok(size >= ranges[answer].min && size < ranges[answer].max, `|pnl| ${size} in range ${answer}`);
+    }
+  }
+});
+
+test('sizing ranges match the plan: under $5k / $5k-20k / over $20k; every answer occurs', () => {
+  const sized = allQuestions.filter((q) => q.sizing);
+  assert.deepEqual(sized[0].sizing.ranges.map(({ min, max }) => [min, max]), [[0, 5000], [5000, 20000], [20000, Infinity]]);
+  for (const answer of [0, 1, 2]) {
+    assert.ok(sized.filter((q) => q.sizing.answer === answer).length > sized.length * 0.05, `answer ${answer}`);
+  }
+});
+
+test('checkSizing: right range, wrong range, timeout and a question without sizing', () => {
+  const round = createPriceCheckRound(3);
+  const q = round[9];
+  assert.equal(checkSizing(q, q.sizing.answer), true);
+  assert.equal(checkSizing(q, (q.sizing.answer + 1) % 3), false);
+  assert.equal(checkSizing(q, null), false);
+  assert.equal(checkSizing(round[0], 0), false);
 });

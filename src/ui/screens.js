@@ -7,9 +7,13 @@ import { el, button, backButton, heading } from './dom.js';
 import { getStorage } from './storage.js';
 import { DESKS, LEVELS, levelsForDesk } from '../levels/catalog.js';
 import { PRICE_CHECK_LEVEL } from '../levels/priceCheck.js';
+import { YIELD_HUNTER_LEVEL } from '../levels/yieldHunter.js';
+import { RATE_SHOCK_LEVEL } from '../levels/rateShock.js';
+import { CURVE_TRADER_LEVEL } from '../levels/curveTrader.js';
 
 /** Levels with screens in this build, by level number. Others open the "Coming soon" placeholder. */
-const PLAYABLE = { [PRICE_CHECK_LEVEL.number]: PRICE_CHECK_LEVEL };
+const PLAYABLE_LEVELS = [PRICE_CHECK_LEVEL, YIELD_HUNTER_LEVEL, RATE_SHOCK_LEVEL, CURVE_TRADER_LEVEL];
+const PLAYABLE = Object.fromEntries(PLAYABLE_LEVELS.map((level) => [level.number, level]));
 
 /**
  * A desk or level choice. Returns a <button> when onClick is given, otherwise a non-interactive locked card.
@@ -112,5 +116,5 @@ export const SCREENS = {
   desks: deskSelectScreen,
   levels: levelListScreen,
   level: levelScreen,
-  ...PRICE_CHECK_LEVEL.screens,
+  ...Object.assign({}, ...PLAYABLE_LEVELS.map((level) => level.screens)),
 };

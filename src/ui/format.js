@@ -6,8 +6,10 @@
 const MINUS = '−';
 const wholeDollars = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
+const WORD_JOINER = '\u2060'; // keeps the sign on the same line as the number when text wraps
+
 function sign(value) {
-  return value < 0 ? MINUS : '+';
+  return `${value < 0 ? MINUS : '+'}${WORD_JOINER}`;
 }
 
 /** Yield, 2 dp: 0.0425 -> "4.25%". */
@@ -45,12 +47,44 @@ export function formatDollars(dollars) {
   return `$${wholeDollars.format(dollars)}`;
 }
 
-/** Face amount: 1000000 -> "$1mm"; other amounts as whole dollars. */
-export function formatFace(face) {
-  return face % 1000000 === 0 ? `$${face / 1000000}mm` : formatDollars(face);
+/** Face or market value in dollars, as $mm: 1000000 -> "$1mm", 52345678 -> "$52.3mm" (whole mm: no decimals). */
+export function formatFace(dollars) {
+  const mm = dollars / 1000000;
+  return Number.isInteger(mm) ? `$${mm}mm` : `$${mm.toFixed(1)}mm`;
 }
 
 /** Plural suffix: 1 -> "", anything else -> "s". */
 export function plural(count) {
   return count === 1 ? '' : 's';
+}
+
+/** Signed bp with one decimal (for curve spreads): 12.34 -> "+12.3 bp", -0.04 -> "0.0 bp". */
+export function formatBpTenth(bp) {
+  const text = Math.abs(bp).toFixed(1);
+  if (text === '0.0') return '0.0 bp';
+  return `${sign(bp)}${text} bp`;
+}
+
+/** Whole bp without a sign (spreads over Treasuries): 125 -> "125 bp". */
+export function formatSpread(bp) {
+  return `${Math.round(bp)} bp`;
+}
+
+/** Duration in years, 2 dp: 4.5678 -> "4.57 yrs". */
+export function formatYears(years) {
+  return `${years.toFixed(2)} yrs`;
+}
+
+/** Tenor label: 0.25 -> "3m", 10 -> "10y". */
+export function formatTenor(years) {
+  return years < 1 ? `${Math.round(years * 12)}m` : `${years}y`;
+}
+
+const dateFormat = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
+});
+
+/** ISO date: "2004-06-30" -> "Jun 30, 2004". */
+export function formatDate(iso) {
+  return dateFormat.format(new Date(`${iso}T00:00:00Z`));
 }

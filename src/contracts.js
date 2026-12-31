@@ -30,7 +30,7 @@
  *     Examples: (0.05, 0.05, 10, 2) -> 100;  (0.05, 0.06, 10, 2) -> 92.5613;  (0.05, 0.06, 10, 1) -> 92.6399.
  *
  * src/game/priceCheck.js
- *   PRICE_CHECK: { questions: 10, passMark: 8, secondsPerQuestion: 8, face: 1000000 }
+ *   PRICE_CHECK: { questions: 10, passMark: 8, secondsPerQuestion: 8, face: 1000000, sizingQuestions: 3 }
  *   createPriceCheckRound(seed: integer) -> Question[]   (length PRICE_CHECK.questions)
  *     Every round contains each maturity (2, 5, 10, 30 years) at least twice, in shuffled order.
  *     Question = {
@@ -90,6 +90,7 @@
  *   spread2s10s(curve) -> bp (10y − 2y), rounded to 0.1 bp
  *   curveTradeLegs(curve, dv01Dollars) -> { face2, face10 }
  *     DV01-neutral: par 2y and 10y bonds at the curve's yields, each leg sized so its DV01 = dv01Dollars per bp.
+ *     Faces are not rounded (the UI formats them).
  *   curveTradePnl({ direction: 'steepener' | 'flattener', curveNow, curveNext, dv01Dollars })
  *     -> { pnl, change2yBp, change10yBp, spreadChangeBp }
  *     Steepener = long 2y, short 10y (DV01-neutral): pnl = dv01Dollars * spreadChangeBp; flattener = the opposite.
@@ -100,8 +101,9 @@
  *                               // tenor spreads (normal, flat or inverted shapes all possible); yields whole bp
  *   dailyMoveBp(rng) -> signed whole bp, never 0; ~80% |1–15|, ~20% |16–30|
  *
- * data/treasury_curves.js   (public US Treasury yields from FRED: DGS3MO, DGS2, DGS5, DGS10, DGS30; ES module)
- *   export const SOURCE = 'FRED, Board of Governors of the Federal Reserve System (H.15)'
+ * data/treasury_curves.js   (re-exported: SOURCE as CURVE_DATA_SOURCE; public US Treasury yields from FRED: DGS3MO, DGS2, DGS5, DGS10, DGS30; ES module)
+ *   export const SOURCE = 'FRED, Board of Governors of the Federal Reserve System (H.15)'   // re-exported below;
+ *     the UI shows it as the data credit
  *   export const EPISODES = [ { id, date, nextDate, context, curveNow: Curve, curveNext: Curve } ]
  *     10–12 curated episodes 1990–2024, each date and nextDate ~1–3 months apart; context = one factual line of
  *     macro background known on `date` (no hindsight). Mix of steepening and flattening outcomes.
@@ -110,23 +112,35 @@
  *   Each round uses one randomCurve; each question's oldYield = that curve at the question's maturity.
  *   The last PRICE_CHECK.sizingQuestions (3) questions carry
  *     sizing: { ranges: [{ label, min, max }] (3 ranges of |pnl| in $, ascending), answer: index }
- *   checkSizing(question, rangeIndex) -> boolean
+ *   checkSizing(question, rangeIndex | null) -> boolean   // null = no range chosen = wrong (the pick has no timer)
  *   roundResult(results) -> { correct, total, passed, bonus }   // results may include { sizingCorrect: boolean }
  *   Question also has oldPrice32 / newPrice32 (toThirtySeconds strings).
  *
  * src/game/yieldHunter.js (Level 2)
  *   YIELD_HUNTER: { questions: 10, passMark: 7, secondsPerQuestion: 20 }
  *   createYieldHunterRound(seed) -> Question[]
- *     Question = { years, bonds: [3 × { label, type: 'treasury' | 'ig' | 'hy', couponRate, price, ytm,
- *                  currentYield, spreadBp | null }], answer: index of highest ytm }
- *     Questions 1–5: three Treasuries, same maturity, different coupons and prices (the highest coupon or
- *     current yield is NOT always the highest ytm). Questions 6–10: one Treasury, one IG (spread 60–180 bp) and
- *     one HY (250–600 bp) corporate, same maturity; spreadBp vs the Treasury yield of that maturity.
+ *     Question = {
+ *       kind: 'sameIssuer' | 'credit',
+ *       curve: { 2, 5, 10 } | null,      // Treasury yields (decimals) for 'credit' questions; null for 'sameIssuer'
+ *       bonds: [3 × { label, rating: 'UST' | 'AA' | 'A' | 'BBB' | 'BB' | null, years, couponRate, price, ytm,
+ *                     currentYield, spreadBp | null }],
+ *       answer: index of highest ytm
+ *     }
+ *     Questions 1–5 ('sameIssuer'): labels "Bond A/B/C", rating null, spreadBp null; same maturity (2–10y) within a
+ *       question; coupons 0.5–8% in 1/8% steps (prices ~85–115); adjacent YTM gaps 5–20 bp; highest coupon is not
+ *       the answer in >= 3 of 5 questions and highest current yield not the answer in >= 2; the textbook
+ *       approximation (C + (100 − P)/N) / ((100 + P)/2) must rank the answer first (redraw otherwise).
+ *     Questions 6–10 ('credit'): maturities 2, 5 and 10 years (one each); one curve per round: 2y 1.50–5.00%,
+ *       slope (10y − 2y) −50..+150 bp with |slope| >= 25 bp (needed so the widest spread can lose), 5y = 2y + 0.6 × slope, whole bp, all within 0.5–6%; ratings distinct per question with
+ *       spreads (bp, whole): UST 0 (spreadBp null), AA 30–80, A 60–130, BBB 100–220, BB 180–350;
+ *       ytm = curve yield at that maturity + spread; top ytm beats second by >= 10 bp. Per round: at most one UST per
+ *       question, BB in at most 2 questions, widest-spread bond NOT the answer in >= 2 questions, answer not the
+ *       10-year in >= 1 question (seeded redraw until met).
  *   checkYieldHunter(question, index | null) -> { correct, best: index }
  *   yieldHunterResult(results) -> { correct, total, passed }
  *
  * src/game/rateShock.js (Level 3)
- *   RATE_SHOCK: { budgetMm: 10, scenarioCount: 4 }
+ *   RATE_SHOCK: { budgetMm: 10, scenarioCount: 4, scenariosToPass: 3 }
  *   createRateShockRound(seed) -> Round = {
  *     curve,
  *     instruments: [{ id, label, years, couponRate, price, ytm, modDuration, convexity, dv01PerMm }]
@@ -137,21 +151,34 @@
  *     scenarios: [shiftBp × 4]    // +25, +50, −50 and one stress of +100 to +150 bp
  *   }
  *   Calibrated so all-cash misses yieldTarget and at least one allocation passes (tested over many seeds).
- *   portfolioStats(round, allocation: { [id]: mm }) -> { valid, totalMm, yield, dv01, duration }
- *     valid = whole-mm amounts >= 0 summing to budgetMm; yield = market-value-weighted ytm.
- *   evaluateRateShock(round, allocation) -> { stats, meetsYieldTarget, scenarios: [{ shiftBp, durationEst,
- *     convexityEst, fullReprice, withinLimit }], scenariosPassed, passed }
- *     passed = meetsYieldTarget && scenariosPassed >= 3 (withinLimit uses fullReprice).
+ *   portfolioStats(round, allocation: { [id]: mm }) -> { valid, totalMm, yield, dv01, duration, meetsYieldTarget,
+ *     withinDv01Limit }   // duration = modified duration (years); the two booleans use the same rules (and
+ *     tolerance) as evaluateRateShock, so the builder never disagrees with the results; null when stats are null.
+ *     Amounts are $mm of market value. valid = whole-mm amounts >= 0 summing to budgetMm; yield = market-value-
+ *     weighted ytm. Whole amounts that don't sum to budgetMm -> valid false WITH live stats (for the risk meter while
+ *     building); negative, fractional or unknown-id entries -> valid false and null stats.
+ *     Cash is a 3-month bill priced as 100 / (1 + y/2)^0.5 inside rateShock.js (bondPrice needs whole periods).
+ *   evaluateRateShock(round, allocation) -> (RangeError if allocation invalid) { stats, meetsYieldTarget, scenarios: [{ shiftBp, durationEst,
+ *     convexityEst, fullReprice, withinLimit }], scenariosPassed, withinDv01Limit, score, passed }
+ *     withinDv01Limit = stats.dv01 <= dv01Limit (a hard risk limit, as on a desk).
+ *     passed = meetsYieldTarget && withinDv01Limit && scenariosPassed >= RATE_SHOCK.scenariosToPass
+ *     (withinLimit uses fullReprice).
+ *     score = meetsYieldTarget && withinDv01Limit ? scenariosPassed : 0   (what Level 3 stores as its best score).
+ *     Calibration must leave at least one allocation that passes under all three conditions.
  *
  * src/game/curveTrader.js (Level 4)
- *   CURVE_TRADER: { dates: 5, dv01Dollars: 10000 }
+ *   CURVE_TRADER: { dates: 5, dv01Dollars: 10000, passMark: 3 }
  *   createCurveTraderRound(seed) -> Episode[]   // 5 distinct EPISODES in date order
  *   resolveCurveTrade(episode, direction) -> { ...curveTradePnl result, spreadNowBp, spreadNextBp, legs, correct }
  *     correct = pnl > 0
- *   curveTraderResult(results) -> { correct, total, netPnl, passed }   // passed = correct >= 3 && netPnl > 0
+ *   curveTraderResult(results) -> { correct, total, netPnl, passed }   // passed = correct >= passMark && netPnl > 0
  *
- * src/game/progress.js: unchanged. Scores: L1 correct (bonus not stored), L2 correct, L3 scenariosPassed (0–4,
- *   stored whether or not the round passed), L4 correct.
+ * src/game/progress.js: unchanged. Scores: L1 correct (bonus not stored), L2 correct, L3 evaluateRateShock().score (0–4), L4 correct.
+ *   Curve Trader and the Level 1 sizing pick have no timer (judgement calls).
+ *
+ * Seeded redraw loops (createYieldHunterRound, createRateShockRound, randomCurve) are capped at 10,000 attempts and
+ * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
+ * settings; the UI shows a friendly error screen for it.
  *
  * The UI owns the countdown display and timers; it calls checkAnswer(question, null) when time runs out.
  */
@@ -163,4 +190,5 @@ export { PRICE_CHECK, createPriceCheckRound, checkAnswer, checkSizing, roundResu
 export { YIELD_HUNTER, createYieldHunterRound, checkYieldHunter, yieldHunterResult } from './game/yieldHunter.js';
 export { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } from './game/rateShock.js';
 export { CURVE_TRADER, createCurveTraderRound, resolveCurveTrade, curveTraderResult } from './game/curveTrader.js';
+export { SOURCE as CURVE_DATA_SOURCE } from '../data/treasury_curves.js';
 export { loadProgress, saveProgress, recordResult, isDeskUnlocked } from './game/progress.js';

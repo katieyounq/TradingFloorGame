@@ -21,8 +21,8 @@ export const DESKS = [
 
 export const LEVELS = [
   { number: 1, desk: 'bonds', name: 'Price Check', concept: 'Price vs yield' },
-  { number: 2, desk: 'bonds', name: 'Yield Hunter', concept: 'Yield to maturity' },
-  { number: 3, desk: 'bonds', name: 'Rate Shock', concept: 'Duration and DV01' },
+  { number: 2, desk: 'bonds', name: 'Yield Hunter', concept: 'Yield to maturity and credit spread' },
+  { number: 3, desk: 'bonds', name: 'Rate Shock', concept: 'Duration, DV01 and convexity' },
   { number: 4, desk: 'bonds', name: 'Curve Trader', concept: 'The yield curve' },
 ];
 
