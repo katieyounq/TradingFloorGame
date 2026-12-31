@@ -237,7 +237,9 @@
  *
  * src/game/priceOption.js (Level 6, market making)
  *   PRICE_OPTION: { quotes: 8, contracts: 10, passTradedShare: 0.6, tick: 0.05 }
- *   createQuoteRound(seed) -> Quote[] = { option, market, modelValue, uncertainty }
+ *   createQuoteRound(seed) -> Quote[] = { option, market, modelValue, uncertainty, sigmaGap (vol points), seed }
+ *     (quote.seed fixes the hidden true vol and the customer, so the outcome doesn't depend on the order of quotes;
+ *     quotes worth under 5 points are redrawn)
  *     Options: 2–8 weeks, strikes 90–110% of spot in 5% steps, spot ~5,000, ATM vol 12–35% with skewVol (skew 0.3–0.8).
  *     market.vol = model vol; true vol (hidden) = model vol + g, g ~ Normal(0, σgap) truncated at ±2.5σgap, σgap 1.0–2.5
  *     vol points (higher for out-of-the-money and short-dated). uncertainty = vega (points per vol point) × σgap,
@@ -261,7 +263,8 @@
  *     startPosition: { [id]: qty }, targets: { delta: 0, gamma, vega }, bands: { delta: 6, gamma: 0.03, vega: 3000 } }
  *     Spot ~5,000, vol 15–25%, r 4%, q 1.5%; each step = 1 calendar day; realised vol = implied. gamma target one
  *     of −0.06 / 0 / +0.06, vega target one of −8,000 / 0 / +8,000 ($ per vol point). Start position out of all
- *     three bands (e.g. short 40 of the 21-day option). Whole-unit quantities.
+ *     three bands (15–25 index units, 0.07–0.10 gamma and $7,000–10,000 vega away from target). Both options are
+ *     calls, strikes rounded to 50, no drift. Whole-unit quantities (RangeError otherwise).
  *   positionGreeks(round, position, step) -> { delta (index units), gamma (index units per point),
  *     vega ($ per vol point), theta ($ per day) }   // option days shrink with step
  *   bandCheck(round, greeks) -> { delta, gamma, vega, all }   // |greek − target| <= band
@@ -280,7 +283,10 @@
  *     suggestedHedge (index units that make the total position delta zero: contracts × optionDelta for the short
  *     option position, rounded to whole units) }
  *     The player is short `contracts` options; realised vol = implied + U(−3, +3) vol points (hidden). Option is
- *     marked at implied vol at the end.
+ *     marked at implied vol at the end. Accounting: a step is 1/6 calendar day; the cost of the decision at step t is
+ *     booked in the step t -> t+1; no closing cost; interest on cash and dividends on the hedge ignored; player
+ *     hedges may be fractional, the benchmark uses whole units; breaches checked at every step from 0; strike
+ *     rounded to 25; r 2–5%, q 1–2%.
  *   hedgeOutcome(round, hedges: number[], uptoStep = last) -> { pnl, attribution: { delta, gamma, theta, vega,
  *     costs, residual }, worstPnl, breached, optionValue (points per option at uptoStep) }
  *     hedges[i] = index units held after the decision at step i. Attribution per step from Greeks at the start of
