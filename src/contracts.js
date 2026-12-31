@@ -322,32 +322,40 @@
  *     15.5 / 28.4.
  *
  * ---------------------------------------------------------------------------------------------------------------
- * Final exam (draft)
+ * Final exam
  * ---------------------------------------------------------------------------------------------------------------
  * Options desk details:
  *   hedgeStep adds breakEvenMove: index points per day at which the short option's gamma loss equals its theta,
  *     √(2·|theta| / |gamma|) with theta per day and gamma per point (null at expiry or when gamma is 0). For an ATM
  *     option it stays close to one day's 1 s.d. move S·σ/√365 throughout (exactly that when r = q = 0); it does NOT
  *     generally shrink toward expiry.
- *   hedgeResult adds realisedVol (zero-mean estimator √(Σ r² / T) on the path's log returns, T in calendar years)
- *     and impliedVol (the round's starting implied vol, before any shift).
+ *   hedgeResult adds realisedVol (zero-mean estimator √(Σ r² / T) on the path's log returns, T in calendar years),
+ *     impliedVol (the round's starting implied vol) and impliedVolEnd (after any shift).
  *   Quote adds uncertaintyVolPoints (= sigmaGap); resolveQuote adds trueVol (decimal).
  *
- * src/game/finalExam.js — one simulated trading day
- *   FINAL_EXAM: { events: 8, quizQuestions: 3 }
- *   createExamDay(seed) -> Day = {
- *     book: { positions: [...] }      // opening book: e.g. long 10y Treasury, long a BBB 5y corporate, short index
- *                                     // calls delta-hedged with index units
- *     limits: { dv01, loss, delta, vega }   // desk risk limits ($ and units)
- *     events: [{ time, headline, kind, move: { yieldsBp: {2,5,10,30}, spreadBp, indexPct, volPts },
- *                choices: [{ id, label }] }],   // 3–4 responses per event (hedge, cut, hold, add, ...)
- *     quiz: [{ question, choices, answer }]
- *   }
- *   startExam(day) -> State ; applyMove(state, eventIndex) -> State (marks the book after the headline's move)
- *   applyChoice(state, eventIndex, choiceId) -> State (trades at realistic costs)
- *   markBook(state) -> { pnl, dv01, cs01, delta, gamma, vega, breaches: { dv01, loss, delta, vega } }
- *   choiceFeedback(state, eventIndex, choiceId) -> { quality: 'best' | 'ok' | 'poor', why }
- *   examResult(state, quizAnswers) -> { pnl, breaches, decisionScore, quizScore, score (0–9999), grade }
+ * src/game/finalExam.js — one simulated trading day. Numbers, moves, choices, grading, score and quiz rules are
+ *   specified in docs/spec/final-exam.md; that file is part of this contract.
+ *   FINAL_EXAM: { events: 8, quizQuestions: 3, stopLoss: 350000, gradeCutoffs: { A: 8500, B: 7000, C: 5500, D: 4000 } }
+ *   createExamDay(seed) -> Day = { template: 'fomc' | 'payrolls', market, book, limits, morningNote }
+ *     Hidden draws (u, d, x per event) and realised moves are kept private to the module (e.g. a WeakMap keyed by
+ *     the Day) so the UI cannot read future moves.
+ *   startExam(day) -> State
+ *   currentEvent(state) -> EventView | null (null after the close) =
+ *     { index, time, kind, phase: 'pre' | 'post', headline, outcomes: [{ name, prob, rangeText, pnlAtExtreme }] | null,
+ *       choices: [{ id, label }] }
+ *     Scheduled events are shown 'pre' (move not yet applied; outcomes listed with the book's P&L at u = 1);
+ *     unscheduled events are shown 'post' (move already applied; outcomes null).
+ *   decide(state, choiceId) -> { state, feedback, move }
+ *     Applies the trade at decision time (grading via spec section 8), then for scheduled events applies the move;
+ *     move = { yieldsBp, spreadBp, cdxBp, indexPct, volPts, outcome? } of the move applied in this call (scheduled)
+ *     or of the move that preceded the decision (unscheduled). Applies the stop-loss when breached.
+ *     feedback = { quality: 'best' | 'ok' | 'poor', reason, cost, stressBefore, stressAfter, headroom, breachesAfter }
+ *   markBook(state) -> { pnl, dv01, cs01, delta, gamma, vega, theta, singleName, stressLoss, headroom,
+ *     breaches: { dv01, cs01, delta, vega, singleName }, stoppedOut }
+ *   buildQuiz(state) -> [{ question, choices: [4 strings], answer: index }]   // after the close only
+ *   examResult(state, quizAnswers: index[]) -> { pnl, decisionPoints, breachedDecisions, stoppedOut, components:
+ *     { D, R, P, Q }, score (0–9999), grade }
+ *   All functions are pure (return new state objects); deterministic per seed and player choices.
  *
  * src/game/progress.js (addition)
  *   recordExam(progress, score) -> new progress with best[9] = max and examScores: top 5 scores (numbers only,
@@ -369,10 +377,12 @@ export { YIELD_HUNTER, createYieldHunterRound, checkYieldHunter, yieldHunterResu
 export { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } from './game/rateShock.js';
 export { CURVE_TRADER, createCurveTraderRound, resolveCurveTrade, curveTraderResult } from './game/curveTrader.js';
 export { SOURCE as CURVE_DATA_SOURCE } from '../data/treasury_curves.js';
-export { loadProgress, saveProgress, recordResult, isDeskUnlocked } from './game/progress.js';
+export { loadProgress, saveProgress, recordResult, isDeskUnlocked, recordExam } from './game/progress.js';
 export { bsPrice, bsGreeks, payoffAt, profitAt, skewVol } from './engine/options.js';
 export { INDEX } from './sim/index.js';
 export { PAYOFF_PUZZLE, createPayoffRound, checkPayoff, payoffResult } from './game/payoffPuzzle.js';
 export { PRICE_OPTION, createQuoteRound, resolveQuote, quoteResult } from './game/priceOption.js';
 export { GREEK_GYM, createGreekGymRound, positionGreeks, bandCheck, greekGymResult } from './game/greekGym.js';
 export { HEDGE_OR_DIE, createHedgeRound, hedgeStep, hedgeOutcome, benchmarkHedges, hedgeResult } from './game/hedgeOrDie.js';
+export { FINAL_EXAM, createExamDay, startExam, currentEvent, decide, markBook, buildQuiz, examResult }
+  from './game/finalExam.js';
