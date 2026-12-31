@@ -92,7 +92,8 @@ Unscheduled events (market moves FIRST, then the player responds):
 - Sizing rules: cut half and square-up trade in the direction that reduces |DV01| (cut half: at least $1mm);
   DV01-flat has no minimum and may trade nothing; one-notch "sell half" is exactly half ($2.5mm). Client: the
   off-the-run 5y coupon = auctionCouponRate(opening 5y). After a stop-out the only choice is hold: 0 points, shown
-  as "not scored". Labels say "(nothing to trade)" when the quantity is 0.
+  as "not scored". Labels say "(nothing to trade)" when the quantity is 0. When the $1mm minimum of cut half would
+  overshoot DV01-flat, the label reads "Trim DV01 (smallest trade, overshoots flat)" (trade and grade unchanged).
 
 ## 8. Grading (decision time only, never on the outcome)
 Stress loss S = worst P&L across a scenario set, fully repriced, no time passing:
