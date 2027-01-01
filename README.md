@@ -41,7 +41,7 @@ your own day, and a 0–9,999 score.
 ES modules need a local web server (browsers block them on `file://`):
 
 ```bash
-python3 -m http.server 8000     # then open http://localhost:8000
+python3 -m http.server 8000 --bind 127.0.0.1     # then open http://localhost:8000
 ```
 
 No install, no dependencies, no network calls while playing. Progress is saved in your browser only.
