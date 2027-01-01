@@ -12,14 +12,13 @@ import { resultsCard } from '../ui/resultsCard.js';
 import { statItem } from '../ui/stats.js';
 import { createRiskMeter } from '../ui/riskMeter.js';
 import { dataTable } from '../ui/table.js';
-import { newSeed, goToDesk, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
+import { newSeed, toOffice, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
 import { play } from '../ui/sound.js';
 import {
   formatYield, formatBp, formatSignedDollars, formatDollars, formatFace, formatYears, formatTenor,
 } from '../ui/format.js';
 
 const LEVEL = 3;
-const DESK = 'bonds';
 const MM = 1000000; // $ per $1mm, to show $mm amounts with formatFace
 
 const perBp = (dollars) => `${formatDollars(dollars)} per bp`;
@@ -67,7 +66,7 @@ function lessonScreen(nav) {
     },
     actionLabel: 'Build portfolio',
     onAction: () => nav.go('rateShock.build'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -152,7 +151,7 @@ function buildScreen(nav) {
   }
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Level 3 · Rate Shock' }),
       heading(1, `Build a ${mmText(RATE_SHOCK.budgetMm)} portfolio`),
@@ -252,7 +251,7 @@ function resultsScreen(nav, { round, allocation }) {
   const evaluation = evaluateRateShock(round, allocation);
   const { stats } = evaluation;
   // Level 3 stores the contract's score: 0 unless the yield target and DV01 limit are both met.
-  const { progress, saved } = finishLevel(LEVEL, { correct: evaluation.score, passed: evaluation.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: evaluation.score, passed: evaluation.passed });
   const holdings = round.instruments
     .filter((instrument) => allocation[instrument.id] > 0)
     .map((instrument) => `${instrument.label} ${mmText(allocation[instrument.id])}`)
@@ -273,7 +272,6 @@ function resultsScreen(nav, { round, allocation }) {
     passed: evaluation.passed,
     verdict: verdictLine({
       passed: evaluation.passed,
-      level: LEVEL,
       rule: 'yield target met, DV01 within its limit and losses within the loss limit in '
         + `${RATE_SHOCK.scenariosToPass} or more scenarios`,
       notYet: failReasons.join(', '),
@@ -297,14 +295,13 @@ function resultsScreen(nav, { round, allocation }) {
       { label: 'Best score', value: `${progress.best[LEVEL]}/${RATE_SHOCK.scenarioCount}` },
     ],
     debrief: debriefLines(round, evaluation),
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: RATE_SHOCK_LEVEL.retryScreen, passed: evaluation.passed,
-    }),
+    actions: resultActions(nav, RATE_SHOCK_LEVEL.retryScreen),
   });
 }
 
-/** Level 3 entry for the menus. */
+/** Level 3 entry for the screen registry. */
 export const RATE_SHOCK_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

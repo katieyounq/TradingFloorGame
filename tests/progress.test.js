@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadProgress, saveProgress, recordResult, recordExam, isDeskUnlocked } from '../src/game/progress.js';
+import {
+  loadProgress, saveProgress, recordResult, recordExam, isDeskUnlocked, levelPassed, STORAGE_KEY, FIRST_LEVEL,
+  LAST_LEVEL, MIN_SCORE, MAX_SCORE,
+} from '../src/game/progress.js';
 
 const KEY = 'tradingFloor.progress';
 const DEFAULT = { unlocked: [1], best: {}, examScores: [] };
@@ -132,4 +135,34 @@ test("isDeskUnlocked(progress, 'exam'): once level 8 is passed (best[8] >= 1)", 
   assert.equal(isDeskUnlocked({ unlocked: [1, 2, 3, 4, 5, 6, 7, 8], best: { 8: 0 } }, 'exam'), false);
   assert.equal(isDeskUnlocked({ unlocked: [1, 2, 3, 4, 5, 6, 7, 8], best: { 8: 1 } }, 'exam'), true);
   assert.equal(isDeskUnlocked({ unlocked: [1], best: { 7: 9 } }, 'exam'), false);
+});
+
+test('the storage key and the level and score bounds are exported with their documented values', () => {
+  assert.equal(STORAGE_KEY, KEY);
+  assert.deepEqual([FIRST_LEVEL, LAST_LEVEL, MIN_SCORE, MAX_SCORE], [1, 8, 0, 9999]);
+});
+
+test('levelPassed: levels 1-7 by the next level being unlocked, level 8 by a best score of 1 or more', () => {
+  const start = { unlocked: [1], best: {}, examScores: [] };
+  for (let level = 0; level <= 10; level += 1) assert.equal(levelPassed(start, level), false, `level ${level}`);
+
+  // Level 3 was played and failed with points: played, but not passed.
+  const stuck = { unlocked: [1, 2, 3], best: { 1: 9, 2: 8, 3: 2 }, examScores: [] };
+  assert.deepEqual([1, 2, 3, 4].map((level) => levelPassed(stuck, level)), [true, true, false, false]);
+
+  const sevenDone = { unlocked: [1, 2, 3, 4, 5, 6, 7, 8], best: { 7: 5 }, examScores: [] };
+  assert.equal(levelPassed(sevenDone, 7), true);
+  assert.equal(levelPassed(sevenDone, 8), false, 'level 8 unlocked but not played');
+  assert.equal(levelPassed({ ...sevenDone, best: { 8: 0 } }, 8), false);
+  assert.equal(levelPassed({ ...sevenDone, best: { 8: 1 } }, 8), true);
+  assert.equal(levelPassed({ ...sevenDone, best: { 8: 1 } }, 8), isDeskUnlocked({ ...sevenDone, best: { 8: 1 } }, 'exam'));
+
+  // recordResult is what makes a level passed.
+  const passed = recordResult(start, 1, { correct: 6, passed: true });
+  const failed = recordResult(start, 1, { correct: 6, passed: false });
+  assert.deepEqual([levelPassed(passed, 1), levelPassed(failed, 1)], [true, false]);
+
+  for (const level of [9, -1, 1.5, '1', null, undefined, NaN]) {
+    assert.equal(levelPassed(sevenDone, level), false, String(level));
+  }
 });

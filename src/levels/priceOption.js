@@ -13,7 +13,7 @@ import { statItem, toneOf, toneFor } from '../ui/stats.js';
 import { createQuoteTicket } from '../ui/quoteTicket.js';
 import { dataTable } from '../ui/table.js';
 import {
-  newSeed, goToDesk, liveRegion, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, toOffice, liveRegion, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import {
   formatIndexLevel, formatOptionPrice, formatYield, formatDays, formatPercent, formatSigned, formatSignedDollars,
@@ -21,7 +21,6 @@ import {
 } from '../ui/format.js';
 
 const LEVEL = 6;
-const DESK = 'options';
 // Wording bands for the player's half-spread as a multiple of uncertainty (the lesson's ½–¾ sweet spot).
 const TIGHT = 0.4;
 const WIDE = 1.0;
@@ -59,7 +58,7 @@ function lessonScreen(nav) {
     },
     actionLabel: 'Start quoting',
     onAction: () => nav.go('priceOption.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -194,7 +193,7 @@ function roundScreen(nav) {
   }
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     scoreBar.node,
     el('div', { className: 'question' }, [title]),
     facts,
@@ -249,7 +248,7 @@ function debriefLines(outcomes) {
 
 function resultsScreen(nav, { outcomes }) {
   const summary = quoteResult(outcomes.map((o) => o.result));
-  const { progress, saved } = finishLevel(LEVEL, { correct: summary.score, passed: summary.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: summary.score, passed: summary.passed });
   const reasons = [];
   if (!summary.profitable) reasons.push('P&L not above $0');
   if (!summary.tradedEnough) {
@@ -262,7 +261,6 @@ function resultsScreen(nav, { outcomes }) {
     passed: summary.passed,
     verdict: verdictLine({
       passed: summary.passed,
-      level: LEVEL,
       rule: `P&L above $0 with ${formatPercent(PRICE_OPTION.passTradedShare)} or more of quotes traded`,
       notYet: reasons.join(' and '),
     }),
@@ -281,14 +279,13 @@ function resultsScreen(nav, { outcomes }) {
       { label: 'Best passing round', value: PRICE_OPTION_LEVEL.bestLabel(progress.best[LEVEL]) },
     ],
     debrief: debriefLines(outcomes),
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: PRICE_OPTION_LEVEL.retryScreen, passed: summary.passed,
-    }),
+    actions: resultActions(nav, PRICE_OPTION_LEVEL.retryScreen),
   });
 }
 
-/** Level 6 entry for the menus. */
+/** Level 6 entry for the screen registry. */
 export const PRICE_OPTION_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

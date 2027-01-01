@@ -15,12 +15,11 @@ import { statItem } from '../ui/stats.js';
 import { curveChart } from '../ui/curveChart.js';
 import { dataTable } from '../ui/table.js';
 import {
-  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, toOffice, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import { formatBpTenth, formatSignedDollars, formatDollars, formatFace, formatDate, plural } from '../ui/format.js';
 
 const LEVEL = 4;
-const DESK = 'bonds';
 const KEYS = { s: 'steepener', S: 'steepener', f: 'flattener', F: 'flattener' };
 const NAMES = { steepener: 'Steepener', flattener: 'Flattener' };
 
@@ -60,7 +59,7 @@ function lessonScreen(nav) {
       + `Pass: right on ${CURVE_TRADER.passMark} of ${CURVE_TRADER.dates} and net P&L above $0.`,
     actionLabel: 'Start trading',
     onAction: () => nav.go('curveTrader.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -188,7 +187,7 @@ function roundScreen(nav) {
   });
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     scoreBar.node,
     el('div', { className: 'question' }, [title, spreadNow]),
     context,
@@ -239,7 +238,7 @@ function debriefLines(outcomes, summary) {
 
 function resultsScreen(nav, { outcomes }) {
   const summary = curveTraderResult(outcomes.map((o) => o.result));
-  const { progress, saved } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
   const reasons = [];
   if (summary.correct < CURVE_TRADER.passMark) {
     reasons.push(`right on ${summary.correct} of ${summary.total} (${CURVE_TRADER.passMark} needed)`);
@@ -252,9 +251,8 @@ function resultsScreen(nav, { outcomes }) {
     passed: summary.passed,
     verdict: verdictLine({
       passed: summary.passed,
-      level: LEVEL,
       rule: `right on ${CURVE_TRADER.passMark} or more dates with positive net P&L`,
-      unlocked: 'Bond desk complete: options desk unlocked.',
+      unlocked: 'Bond desk complete: your badge now opens floor 3.',
       notYet: reasons.join(' and '),
     }),
     details: el('div', { className: 'scenario-block' }, [
@@ -269,18 +267,13 @@ function resultsScreen(nav, { outcomes }) {
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: debriefLines(outcomes, summary),
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL,
-      deskId: DESK,
-      retryScreen: CURVE_TRADER_LEVEL.retryScreen,
-      passed: summary.passed,
-      next: { label: 'Go to options desk', go: () => nav.go('desks') },
-    }),
+    actions: resultActions(nav, CURVE_TRADER_LEVEL.retryScreen),
   });
 }
 
-/** Level 4 entry for the menus. */
+/** Level 4 entry for the screen registry. */
 export const CURVE_TRADER_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

@@ -46,6 +46,7 @@ function runLeaveHandlers() {
 
 function show(screen) {
   closeTerm(); // an explanation never stays open over a new screen
+  root.classList.toggle('app--wide', screen.classList.contains('screen--office'));
   root.replaceChildren(appBar, screen);
   const title = root.querySelector('[data-screen-heading]');
   if (title) title.focus();

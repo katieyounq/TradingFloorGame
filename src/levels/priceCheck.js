@@ -12,7 +12,7 @@ import { createScoreBar } from '../ui/scoreBar.js';
 import { statItem } from '../ui/stats.js';
 import { createCountdown } from '../ui/countdown.js';
 import {
-  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, toOffice, liveRegion, bindKeys, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import {
   formatYield, formatCoupon, formatBp, formatPrice, formatPoints, formatSignedDollars, formatDollars, formatFace,
@@ -20,7 +20,6 @@ import {
 } from '../ui/format.js';
 
 const LEVEL = 1;
-const DESK = 'bonds';
 const KEY_CHOICES = { ArrowUp: 'up', ArrowDown: 'down', u: 'up', U: 'up', d: 'down', D: 'down' };
 const SIZING_KEYS = { 1: 0, 2: 1, 3: 2 };
 
@@ -85,7 +84,7 @@ function lessonScreen(nav) {
     },
     actionLabel: 'Start round',
     onAction: () => nav.go('priceCheck.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -266,7 +265,7 @@ function roundScreen(nav) {
   nav.onLeave(() => countdown.stop());
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     scoreBar.node,
     el('div', { className: 'question' }, [title, move]),
     countdown.node,
@@ -324,13 +323,11 @@ function sizingDebrief(outcomes) {
 function resultsScreen(nav, { outcomes }) {
   // Bonus picks travel in each result as sizingCorrect, as roundResult expects.
   const summary = roundResult(outcomes.map((o) => o.result));
-  const { progress, saved } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
 
   const biggest = outcomes.reduce((a, b) => (Math.abs(b.result.pnl) > Math.abs(a.result.pnl) ? b : a));
   const best = progress.best[LEVEL];
-  const actions = resultActions(nav, {
-    level: LEVEL, deskId: DESK, retryScreen: PRICE_CHECK_LEVEL.retryScreen, passed: summary.passed,
-  });
+  const actions = resultActions(nav, PRICE_CHECK_LEVEL.retryScreen);
 
   return resultsCard({
     eyebrow: 'Level 1 · Price Check · Results',
@@ -338,7 +335,6 @@ function resultsScreen(nav, { outcomes }) {
     passed: summary.passed,
     verdict: verdictLine({
       passed: summary.passed,
-      level: LEVEL,
       rule: `${PRICE_CHECK.passMark} needed`,
       notYet: `you need ${PRICE_CHECK.passMark} of ${summary.total} to pass`,
     }),
@@ -358,12 +354,13 @@ function resultsScreen(nav, { outcomes }) {
       { label: 'Best score', value: `${best}/${summary.total}` },
     ],
     debrief: [maturityLine(outcomes), missesLine(outcomes), sizingDebrief(outcomes)].filter(Boolean),
+    reward,
     note: saveNote(saved),
     actions,
   });
 }
 
-/** Level 1 entry for the menus: its first screen, the extra screens to register, and the best-score label. */
+/** Level 1 entry for the screen registry: its first screen, the extra screens to register, and the best-score label. */
 export const PRICE_CHECK_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

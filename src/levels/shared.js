@@ -2,13 +2,14 @@
  * The machinery every level shares, so a level file only holds what is particular to its concept.
  * Progress rules (best score, unlocking) live in the contract's recordResult; this file only calls it.
  *
- * Round helpers:   newSeed, liveRegion, bindKeys, revealBlock, markPick, goToDesk
+ * Round helpers:   newSeed, liveRegion, bindKeys, revealBlock, markPick, toOffice
  * Results helpers: finishLevel, verdictLine, resultActions, saveNote
  */
-import { loadProgress, saveProgress, recordResult } from '../contracts.js';
+import { loadProgress, saveProgress, recordResult, loadPlayer, savePlayer, payForLevel } from '../contracts.js';
 import { el, button } from '../ui/dom.js';
-import { getStorage } from '../ui/storage.js';
+import { getStorage, isPersistent, NOT_SAVED_NOTE } from '../ui/storage.js';
 import { play } from '../ui/sound.js';
+import { payText, nextStepText } from '../ui/office/story.js';
 
 /**
  * A fresh seed for a new round: a random positive 31-bit integer from the browser's CSPRNG, so a round can't be
@@ -20,9 +21,9 @@ export function newSeed() {
   return (draw[0] >>> 1) || 1;
 }
 
-/** Opens a desk's level list (back buttons and lesson cards). */
-export function goToDesk(nav, deskId) {
-  nav.go('levels', { deskId });
+/** Goes back to the office, where the player left it (back buttons, lesson cards, results). */
+export function toOffice(nav) {
+  nav.go('office');
 }
 
 /** Visually hidden polite status region: set its textContent to announce a reveal. */
@@ -82,36 +83,35 @@ export function markPick({ node, tags, isBest, isPick, bestLabel }) {
   tags.replaceChildren(...tagText.map((text) => el('span', { className: 'tag', text })));
 }
 
-/** Records a finished round and saves it. Returns { progress, saved }. */
+/**
+ * Records a finished round, pays the player for it (once per round: the results screen calls this when it is
+ * built) and saves both. Returns { progress, saved, reward }: reward is the results card's cash box,
+ * { headline, why, next } (next: who to see now, after a pass; otherwise '').
+ */
 export function finishLevel(level, { correct, passed }) {
   const storage = getStorage();
   const progress = recordResult(loadProgress(storage), level, { correct, passed });
-  return { progress, saved: saveProgress(storage, progress) };
+  const { player, pay } = payForLevel(loadPlayer(storage), level, { correct, passed });
+  const saved = [saveProgress(storage, progress), savePlayer(storage, player)].every(Boolean);
+  const reward = { ...payText(pay, passed, player.cash), next: passed ? nextStepText(progress, player) : '' };
+  return { progress, saved, reward };
 }
 
-/**
- * Results verdict: "Passed: <rule>. <unlocked>" or "Not yet: <notYet>.".
- * unlocked defaults to "Level <level + 1> unlocked."
- */
-export function verdictLine({ passed, level, rule, notYet, unlocked = `Level ${level + 1} unlocked.` }) {
-  return passed ? `Passed: ${rule}. ${unlocked}` : `Not yet: ${notYet}.`;
+/** Results verdict: "Passed: <rule>." (plus `unlocked`, if given) or "Not yet: <notYet>.". */
+export function verdictLine({ passed, rule, notYet, unlocked = '' }) {
+  if (!passed) return `Not yet: ${notYet}.`;
+  return unlocked ? `Passed: ${rule}. ${unlocked}` : `Passed: ${rule}.`;
 }
 
-/**
- * Results buttons: Retry, Next level (only if passed) and Back to levels. `next` overrides the Next button
- * ({ label, go }) for the last level of a desk.
- */
-export function resultActions(nav, { level, deskId, retryScreen, passed, next = null }) {
-  const actions = [button('Retry', () => nav.go(retryScreen))];
-  if (passed) {
-    const nextButton = next || { label: 'Next level', go: () => nav.go('level', { levelNumber: level + 1 }) };
-    actions.push(button(nextButton.label, nextButton.go));
-  }
-  actions.push(button('Back to levels', () => goToDesk(nav, deskId), 'btn btn--ghost'));
-  return actions;
+/** Results buttons: Retry (a fresh round) and Back to the office. */
+export function resultActions(nav, retryScreen) {
+  return [
+    button('Retry', () => nav.go(retryScreen), 'btn btn--ghost'),
+    button('Back to the office', () => toOffice(nav)),
+  ];
 }
 
-/** Note for the results screen when saving failed. */
+/** Note for the results screen when the result could not be saved in the browser ('' when it was). */
 export function saveNote(saved) {
-  return saved ? '' : 'Progress could not be saved in this browser.';
+  return saved && isPersistent() ? '' : NOT_SAVED_NOTE;
 }

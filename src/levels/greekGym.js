@@ -14,14 +14,13 @@ import { createStepper } from '../ui/stepper.js';
 import { createGreeksDashboard } from '../ui/greeksDashboard.js';
 import { dataTable } from '../ui/table.js';
 import {
-  newSeed, goToDesk, liveRegion, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, toOffice, liveRegion, revealBlock, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import {
   formatIndexQuote, formatQuantity, formatSigned, formatSignedDollars, formatDollars, plural,
 } from '../ui/format.js';
 
 const LEVEL = 7;
-const DESK = 'options';
 const BAND_KEYS = ['delta', 'gamma', 'vega'];
 const MAX_UNITS = 500; // stepper bound per instrument (UI input sanity; well beyond any position the bands need)
 
@@ -56,7 +55,7 @@ function lessonScreen(nav) {
       + `at least ${GREEK_GYM.passSteps} of ${GREEK_GYM.steps} moves.`,
     actionLabel: 'Start the day',
     onAction: () => nav.go('greekGym.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -180,7 +179,7 @@ function roundScreen(nav) {
   }
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     scoreBar.node,
     el('div', { className: 'question' }, [title, indexLine]),
     dashboard.node,
@@ -228,14 +227,13 @@ function debriefLines(outcomes) {
 
 function resultsScreen(nav, { round, outcomes }) {
   const summary = greekGymResult(round, outcomes.map((o) => o.position));
-  const { progress, saved } = finishLevel(LEVEL, { correct: summary.score, passed: summary.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: summary.score, passed: summary.passed });
   return resultsCard({
     eyebrow: 'Level 7 · Greek Gym · Results',
     score: `${summary.inBandSteps}/${summary.total} days in band`,
     passed: summary.passed,
     verdict: verdictLine({
       passed: summary.passed,
-      level: LEVEL,
       rule: `${GREEK_GYM.passSteps} needed`,
       notYet: `you need all three Greeks in band after ${GREEK_GYM.passSteps} of ${summary.total} moves`,
     }),
@@ -251,14 +249,13 @@ function resultsScreen(nav, { round, outcomes }) {
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: debriefLines(outcomes),
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: GREEK_GYM_LEVEL.retryScreen, passed: summary.passed,
-    }),
+    actions: resultActions(nav, GREEK_GYM_LEVEL.retryScreen),
   });
 }
 
-/** Level 7 entry for the menus. */
+/** Level 7 entry for the screen registry. */
 export const GREEK_GYM_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

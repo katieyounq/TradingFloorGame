@@ -12,12 +12,11 @@ import { createScoreBar } from '../ui/scoreBar.js';
 import { createCountdown } from '../ui/countdown.js';
 import { payoffChart, PAYOFF_TITLES } from '../ui/payoffChart.js';
 import {
-  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, markPick, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, toOffice, liveRegion, bindKeys, revealBlock, markPick, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import { formatIndexLevel, formatPremium, formatDollars, plural } from '../ui/format.js';
 
 const LEVEL = 5;
-const DESK = 'options';
 const KEYS = { 1: 0, 2: 1, 3: 2, 4: 3 };
 const X_LABEL = `${INDEX.name} at expiry`;
 
@@ -155,7 +154,7 @@ function lessonScreen(nav) {
       + `${PAYOFF_PUZZLE.passMark} right to pass. Keys 1–4.`,
     actionLabel: 'Start round',
     onAction: () => nav.go('payoffPuzzle.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -277,7 +276,7 @@ function roundScreen(nav) {
   nav.onLeave(() => countdown.stop());
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     scoreBar.node,
     el('div', { className: 'question' }, [title, prompt]),
     chartSlot,
@@ -316,7 +315,7 @@ function missesLine(outcomes) {
 
 function resultsScreen(nav, { outcomes }) {
   const summary = payoffResult(outcomes.map((o) => o.result));
-  const { progress, saved } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
   const partScore = (filter) => {
     const part = payoffResult(outcomes.filter(filter).map((o) => o.result));
     return `${part.correct}/${part.total}`;
@@ -328,7 +327,6 @@ function resultsScreen(nav, { outcomes }) {
     passed: summary.passed,
     verdict: verdictLine({
       passed: summary.passed,
-      level: LEVEL,
       rule: `${PAYOFF_PUZZLE.passMark} needed`,
       notYet: `you need ${PAYOFF_PUZZLE.passMark} of ${summary.total} to pass`,
     }),
@@ -347,14 +345,13 @@ function resultsScreen(nav, { outcomes }) {
       'A long option can lose only its premium; a short option keeps the premium but takes the flipped payoff, '
         + 'and a short call\'s loss has no cap.',
     ],
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: PAYOFF_PUZZLE_LEVEL.retryScreen, passed: summary.passed,
-    }),
+    actions: resultActions(nav, PAYOFF_PUZZLE_LEVEL.retryScreen),
   });
 }
 
-/** Level 5 entry for the menus. */
+/** Level 5 entry for the screen registry. */
 export const PAYOFF_PUZZLE_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

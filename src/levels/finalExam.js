@@ -8,7 +8,7 @@
  */
 import {
   FINAL_EXAM, createExamDay, startExam, currentEvent, decide, markBook, buildQuiz, examResult,
-  loadProgress, saveProgress, recordExam,
+  loadProgress, saveProgress, recordExam, loadPlayer, savePlayer, examOffer, acceptOffer,
 } from '../contracts.js';
 import { el, button, backButton, heading } from '../ui/dom.js';
 import { statItem, toneOf } from '../ui/stats.js';
@@ -18,7 +18,9 @@ import { termHelp, termRow } from '../ui/termHelp.js';
 import { termsIn } from '../ui/examTerms.js';
 import { getStorage } from '../ui/storage.js';
 import { play } from '../ui/sound.js';
-import { newSeed, liveRegion, bindKeys, markPick, saveNote } from './shared.js';
+import { examNextText } from '../ui/office/story.js';
+import { offerPending } from '../ui/office/state.js';
+import { newSeed, toOffice, liveRegion, bindKeys, markPick, saveNote } from './shared.js';
 import {
   formatDollars, formatSignedDollars, formatPercent, formatPercentTenth, formatScore, formatYieldBp, formatSpread,
   formatIndexLevel, formatCoupon, formatMm, formatBp, formatSigned, plural,
@@ -45,18 +47,10 @@ function termsRow(...texts) {
   return ids.length ? termRow(ids) : null;
 }
 
-const toDesks = (nav) => nav.go('desks');
 /** Tones (if sound is on): right or wrong for a graded decision; none for OK or not scored. */
 const GRADE_CUES = { best: 'correct', poor: 'wrong' };
 
 /* ---------- Small formatting helpers (text only) ---------- */
-
-/** "best 8,123 · top 5: 8,123 · 7,400" for the menu card; "Open" before the first day. */
-export function examStatusText(progress) {
-  const scores = progress.examScores || [];
-  if (!scores.length) return 'Open';
-  return `Best ${formatScore(scores[0])} · Top ${scores.length}: ${scores.map(formatScore).join(' · ')}`;
-}
 
 /** Limit names from a breaches list or object: ['dv01'] or { dv01: true } -> "DV01". */
 function breachText(breaches) {
@@ -146,7 +140,7 @@ function briefScreen(nav) {
   const template = day.template === 'fomc' ? 'FOMC day: CPI at 08:30, the Fed decision at 14:00.'
     : 'Payrolls Friday: jobs report at 08:30, the Fed Chair speaks at 14:00.';
   return el('section', { className: 'screen' }, [
-    backButton(() => toDesks(nav)),
+    backButton(() => toOffice(nav)),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: 'Final exam · 08:00 New York' }),
       heading(1, 'Morning brief'),
@@ -303,7 +297,7 @@ function eventScreen(nav, { day, state, log, lastPnl, wasStopped = false }) {
   const stoppedNow = mark.stoppedOut && !wasStopped;
   if (stoppedNow) play('alert');
   return el('section', { className: 'screen' }, [
-    backButton(() => toDesks(nav)),
+    backButton(() => toOffice(nav)),
     el('header', { className: 'screen__header' }, [
       el('p', { className: 'eyebrow', text: `${view.time} New York · Event ${view.index + 1} of ${EVENTS}` }),
       heading(1, view.headline),
@@ -535,7 +529,11 @@ function resultScreen(nav, { log, state, quiz, answers }) {
   const result = examResult(state, answers);
   const storage = getStorage();
   const progress = recordExam(loadProgress(storage), result.score);
-  const saved = saveProgress(storage, progress);
+  // A day good enough for the offer hires the player here, so the offer cannot be lost by closing the page; the
+  // office plays the offer scene the next time it opens (the 'offer-seen' flag).
+  const hired = examOffer(result) ? acceptOffer(loadPlayer(storage)).player : null;
+  const saved = [saveProgress(storage, progress), hired === null || savePlayer(storage, hired)].every(Boolean);
+  const exam = { score: result.score, grade: result.grade, stoppedOut: result.stoppedOut };
   play('passed'); // the day is finished; the exam has no pass/fail, so every completed exam gets the same tone
   return el('section', { className: 'screen' }, [
     el('header', { className: 'screen__header' }, [
@@ -561,10 +559,11 @@ function resultScreen(nav, { log, state, quiz, answers }) {
       el('h2', { text: 'Debrief' }),
       ...debriefLines(result, log).map((text) => el('p', { text })),
     ]),
+    el('p', { className: 'reward__next', text: examNextText(hired !== null || offerPending(loadPlayer(storage))) }),
     saveNote(saved) ? el('p', { className: 'muted', text: saveNote(saved) }) : null,
     el('div', { className: 'actions' }, [
-      button('New day', () => nav.go('exam.brief')),
-      button('Back to desks', () => toDesks(nav), 'btn btn--ghost'),
+      button('New day', () => nav.go('exam.brief'), 'btn btn--ghost'),
+      button('Back to the office', () => nav.go('office', { exam }), 'btn btn--primary'),
     ]),
   ]);
 }

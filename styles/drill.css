@@ -1,0 +1,292 @@
+/* Trading Floor: Rookie Year — the mental math drill: the round (prompt, clock, number pad, choices) and its
+   results (Mo's line, missed questions). Colours, type and spacing are base.css tokens; the clock reuses
+   .countdown and the answers .choice. Motion lives in the no-preference block at the end. */
+
+.drill {
+  gap: var(--space-4);
+}
+
+.drill__header {
+  gap: var(--space-3);
+}
+
+.drill__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.drill__meta p {
+  margin: 0;
+}
+
+.drill__count {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+/* Tall enough for the longest prompt at its size, so the pad below never moves between questions. */
+.drill__prompt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 6.5rem;
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.drill__prompt--long {
+  font-size: var(--text-lg);
+  line-height: 1.35;
+}
+
+.drill-clock__label {
+  min-width: 2.5rem;
+  text-align: right;
+}
+
+.drill__feedback {
+  min-height: 1.875rem;
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.drill__input,
+.drill-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.drill-entry,
+.drill-choices,
+.drill-paused {
+  width: 100%;
+  max-width: 24rem;
+  margin-inline: auto;
+}
+
+.drill-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.drill-display__empty {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.drill-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+
+.drill-key {
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.drill-key:hover {
+  background: var(--color-surface-raised);
+}
+
+.drill-key:active {
+  border-color: var(--color-highlight);
+}
+
+.drill-key--sign {
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+}
+
+.drill-key--double,
+.drill-key--enter {
+  grid-column: span 2;
+}
+
+.drill-key--enter,
+.drill-key--skip {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+}
+
+.drill-key--enter {
+  background: var(--color-highlight);
+  border-color: var(--color-highlight);
+  color: var(--color-on-highlight);
+}
+
+.drill-key--enter:hover {
+  background: var(--color-highlight-hover);
+}
+
+.drill-key--skip {
+  background: transparent;
+}
+
+.drill-choice {
+  min-height: 5.5rem;
+  touch-action: manipulation;
+}
+
+.drill-choice .choice__label {
+  font-family: var(--font-mono);
+}
+
+/* While the answer is shown the controls are inert (aria-disabled) and look it. */
+.drill__input--locked .drill-key,
+.drill__input--locked .drill-choice {
+  cursor: default;
+}
+
+.drill__input--locked .drill-key,
+.drill__input--locked .drill-choice:not(.pick--best):not(.pick--wrong) {
+  opacity: 0.55;
+}
+
+.drill-paused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-highlight);
+  border-radius: var(--radius-md);
+}
+
+.drill-paused__text {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Results */
+
+.drill-quote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--color-highlight);
+}
+
+.drill-quote blockquote,
+.drill-quote p {
+  margin: 0;
+}
+
+.drill-quote blockquote {
+  font-size: var(--text-lg);
+}
+
+.drill-quote figcaption {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.drill-missed-block,
+.drill-missed,
+.drill-missed__family,
+.drill-missed__questions {
+  display: flex;
+  flex-direction: column;
+}
+
+.drill-missed-block,
+.drill-missed {
+  gap: var(--space-3);
+}
+
+.drill-missed__family {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.drill-missed__name {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.drill-missed__questions {
+  gap: var(--space-3);
+}
+
+.drill-missed__question p,
+.drill-missed__trick {
+  margin: 0;
+}
+
+.drill-missed__prompt {
+  overflow-wrap: anywhere;
+}
+
+.drill-missed__answer {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.drill-missed__answer strong {
+  color: var(--color-gain);
+}
+
+.drill-missed__trick {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.drill-missed__trick-label {
+  color: var(--color-highlight);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drill-key {
+    transition: background-color var(--duration-fast), border-color var(--duration-fast);
+  }
+
+  .drill__feedback[class*="tone-"] {
+    animation: verdict-pop 320ms cubic-bezier(0.2, 0.8, 0.3, 1.2);
+  }
+}

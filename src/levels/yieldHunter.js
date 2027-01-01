@@ -16,14 +16,13 @@ import { createScoreBar } from '../ui/scoreBar.js';
 import { createCountdown } from '../ui/countdown.js';
 import { statItem } from '../ui/stats.js';
 import {
-  newSeed, goToDesk, liveRegion, bindKeys, revealBlock, markPick, finishLevel, verdictLine, resultActions, saveNote,
+  newSeed, toOffice, liveRegion, bindKeys, revealBlock, markPick, finishLevel, verdictLine, resultActions, saveNote,
 } from './shared.js';
 import {
   formatYield, formatCoupon, formatPrice, formatSpread, formatPercentTenth, formatPercent, plural,
 } from '../ui/format.js';
 
 const LEVEL = 2;
-const DESK = 'bonds';
 const KEYS = { 1: 0, 2: 1, 3: 2 };
 const CURVE_TENORS = [2, 5, 10];
 const PAR_TOLERANCE = 1e-9; // ytm and coupon equal within rounding noise = priced at par
@@ -160,7 +159,7 @@ function lessonScreen(nav) {
       + `${YIELD_HUNTER.secondsPerQuestion} seconds each, ${YIELD_HUNTER.passMark} right to pass. Keys 1, 2, 3.`,
     actionLabel: 'Start round',
     onAction: () => nav.go('yieldHunter.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -313,7 +312,7 @@ function roundScreen(nav) {
   nav.onLeave(() => countdown.stop());
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     scoreBar.node,
     el('div', { className: 'question' }, [title, prompt]),
     context,
@@ -370,7 +369,7 @@ function creditLine(outcomes) {
 
 function resultsScreen(nav, { outcomes }) {
   const summary = yieldHunterResult(outcomes.map((o) => o.result));
-  const { progress, saved } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
+  const { progress, saved, reward } = finishLevel(LEVEL, { correct: summary.correct, passed: summary.passed });
   const kindScore = (kind) => {
     const part = yieldHunterResult(outcomes.filter((o) => o.question.kind === kind).map((o) => o.result));
     return `${part.correct}/${part.total}`;
@@ -382,7 +381,6 @@ function resultsScreen(nav, { outcomes }) {
     passed: summary.passed,
     verdict: verdictLine({
       passed: summary.passed,
-      level: LEVEL,
       rule: `${YIELD_HUNTER.passMark} needed`,
       notYet: `you need ${YIELD_HUNTER.passMark} of ${summary.total} to pass`,
     }),
@@ -392,14 +390,13 @@ function resultsScreen(nav, { outcomes }) {
       { label: 'Best score', value: `${progress.best[LEVEL]}/${summary.total}` },
     ],
     debrief: [missesLine(outcomes), creditLine(outcomes)].filter(Boolean),
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL, deskId: DESK, retryScreen: YIELD_HUNTER_LEVEL.retryScreen, passed: summary.passed,
-    }),
+    actions: resultActions(nav, YIELD_HUNTER_LEVEL.retryScreen),
   });
 }
 
-/** Level 2 entry for the menus. */
+/** Level 2 entry for the screen registry. */
 export const YIELD_HUNTER_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

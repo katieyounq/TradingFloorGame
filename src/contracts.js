@@ -380,6 +380,246 @@
  * throw an Error naming the generator (and seed where known) if a rule cannot be met. Unreachable with current
  * settings; the UI shows a friendly error screen if it ever happens.
  *
+ * ---------------------------------------------------------------------------------------------------------------
+ * Office navigation and player state. All functions pure unless
+ * they take `storage`; none mutates its inputs.
+ * ---------------------------------------------------------------------------------------------------------------
+ * src/game/office.js — the building as data, and the rules for moving in it
+ *   Coordinates: tile units, x right, y down, (0, 0) top-left. Directions: 'up' | 'down' | 'left' | 'right'.
+ *   OFFICE: { width: 20, height: 14, floors: Floor[], entrance: { floorId: 'lobby', x, y } }
+ *     every floor is 20 × 14 tiles; floors in order 1–4. entrance = the walkable tile just inside the street doors,
+ *     where a new character first stands (tested: walkable, accepted by moveTo).
+ *   Floor = {
+ *     id: 'lobby' | 'bonds' | 'options' | 'executive', number: 1–4, name,
+ *     rows: string[14],            // each 20 characters, from TILES below; the outer ring is wall or window
+ *     spawn: { x, y },             // where a player first appears on this floor (walkable, next to the elevator)
+ *     things: Thing[],             // everything you can talk to or use
+ *     pickups: Pickup[]            // hidden cash
+ *   }
+ *   TILES: { [char]: { name, walkable: boolean } } with exactly these characters:
+ *     '#' wall   'w' window (wall with glass)   '.' floor   ',' carpet (walkable, a room's floor)
+ *     'd' desk (with screens)   'c' chair (walkable)   'p' plant   't' table   's' sofa
+ *     'k' kitchen counter   'f' filing cabinet or printer   'b' bookshelf   'r' reception counter
+ *     'e' elevator door (not walkable; the elevator Thing stands on it)
+ *     Only '.', ',' and 'c' are walkable. Pickups sit on walkable tiles, tucked beside or behind furniture.
+ *   Thing = {
+ *     id,                          // unique in the building, e.g. 'recruiter', 'mentor-1', 'elevator-bonds'
+ *     kind: 'person' | 'elevator' | 'shop' | 'mirror',
+ *     x, y,                        // its tile; people and objects block movement (you interact from a neighbour)
+ *     role,                        // 'recruiter' | 'security' | 'mentor' | 'head' | 'colleague' | 'shopkeeper' | null
+ *     level                        // 1–8 for a mentor (the level they give), 9 for the head of trading (the
+ *                                  // exam), otherwise null
+ *   }
+ *     Required: lobby: recruiter, security, shop (with shopkeeper role), mirror, 1+ colleague, elevator;
+ *     bonds: mentors for levels 1–4, 2+ colleagues, elevator; options: mentors for levels 5–8, 2+ colleagues,
+ *     elevator; executive: head (level 9), 1+ colleague, elevator. Names and what people say are UI text, keyed
+ *     by Thing id (the UI owns the words).
+ *   Pickup = { id, x, y, amount }  // amount in whole dollars; 3–5 per floor
+ *   getFloor(floorId) -> Floor     throws RangeError for an unknown id
+ *   isWalkable(floor, x, y) -> boolean   false outside the grid, on a non-walkable tile or on a Thing's tile
+ *   step(floor, { x, y }, direction) -> { x, y }   the neighbouring tile, or the same position if it is not walkable
+ *   findPath(floor, from, to) -> Array<{ x, y }> | null
+ *     Shortest 4-direction path, excluding `from`, including the last tile. If `to` is not walkable (a person, a
+ *     desk), the path ends on the nearest walkable neighbour of `to`. [] if already there; null if unreachable.
+ *   thingNear(floor, { x, y }, facing) -> Thing | null
+ *     The Thing on the tile the player faces; otherwise any Thing on one of the four neighbouring tiles (fixed
+ *     order up, right, down, left); otherwise null.
+ *   pickupAt(floor, { x, y }, player) -> Pickup | null     an uncollected pickup on this tile
+ *   pickupNearby(floor, { x, y }, player) -> boolean       an uncollected pickup within 2 tiles (|dx| + |dy| <= 2)
+ *   floorAccess(progress, player) -> { lobby: true, bonds: boolean, options: boolean, executive: boolean }
+ *     bonds: player has the flag 'badge'; options: bonds && isDeskUnlocked(progress, 'options');
+ *     executive: bonds && isDeskUnlocked(progress, 'exam').
+ *   levelOpen(progress, player, level) -> boolean
+ *     1–8: player has 'badge' and progress.unlocked includes the level; 9: floorAccess(...).executive.
+ *
+ * src/game/career.js — the player: avatar, cash, items, story
+ *   Player = {
+ *     created: boolean,            // false until the character creator is finished
+ *     avatar: { skin, hair, hairColor, outfit, accessory },   // option ids from AVATAR
+ *     cash: integer >= 0,          // whole dollars
+ *     owned: string[],             // shop item ids bought
+ *     collected: string[],         // pickup ids found
+ *     paid: { [level]: integer },  // best score already paid for, levels 1–8
+ *     flags: string[],             // story flags, from FLAGS only
+ *     hired: boolean,              // true once the offer is made
+ *     at: { floorId, x, y } | null // where the player stands (null = lobby spawn)
+ *   }
+ *   FLAGS: ['badge', 'offer-seen', ...]   'badge' = the recruiter has handed over the visitor badge.
+ *     Only known story flags are accepted.
+ *   AVATAR: { skin: Option[], hair: Option[], hairColor: Option[], outfit: Option[], accessory: Option[] }
+ *     Option = { id, price }  price 0 = free from the start; price > 0 = a shop item (the id is the item id).
+ *     At least: 5 skin tones (all free), 6 hair styles (3+ free), 6 hair colours (4+ free), 8 outfits (3 free),
+ *     8 accessories including 'none' (free) (e.g. glasses, headset, lanyard, tie, coffee, cap, scarf). Display
+ *     names and drawing are UI.
+ *   newPlayer() -> Player          not created, default free avatar, cash 0, nothing owned or found
+ *   loadPlayer(storage) -> Player  key 'tradingFloor.player'; untrusted: invalid parts dropped or
+ *     defaulted (unknown ids, non-integer or negative cash, avatar options not free and not owned, an `at` that is
+ *     not a walkable tile of a known floor); cash capped at CASH_MAX. Never throws.
+ *   savePlayer(storage, player) -> boolean   never throws
+ *   resetGame(storage) -> boolean  removes the player key and the progress key; never throws
+ *   createCharacter(player, avatar) -> Player   created: true; throws RangeError unless every option is free
+ *   wear(player, slot, optionId) -> Player      throws RangeError unless the option exists and is free or owned
+ *   canBuy(player, itemId) -> { ok: boolean, reason: null | 'owned' | 'cash' | 'unknown' }
+ *   buy(player, itemId) -> Player  cash down by the price, item added to owned; throws RangeError unless canBuy ok
+ *   collect(player, pickup) -> Player   cash up by pickup.amount, id added; unchanged if already collected
+ *   setFlag(player, flag) -> Player     throws RangeError for a flag not in FLAGS
+ *   moveTo(player, { floorId, x, y }) -> Player
+ *   PAY: { firstPass, newBest, offer }   whole dollars.  CASH_MAX: 99999 (the most cash a player can hold)
+ *   payForLevel(player, level, { correct, passed }) -> { player, pay: { firstPass, newBest, total } }
+ *     firstPass: PAY.firstPass the first time this level is passed (no entry in paid), else 0. newBest:
+ *     PAY.newBest when passed and correct beats the score already paid for, else 0. Never both: the first pass pays
+ *     firstPass only. A fail pays nothing. paid[level] is set to correct only when something is paid. Repeating the
+ *     same score pays 0.
+ *   examOffer(examResult) -> boolean    !stoppedOut && score >= OFFER_SCORE (5500, the C cut-off)
+ *   acceptOffer(player) -> { player, pay }   hired: true and PAY.offer added, once; a hired player is unchanged
+ *     with pay 0
+ *   careerStage(progress, player) -> 'applicant' | 'candidate' | 'finalist' | 'intern'
+ *     intern: hired; finalist: floorAccess(...).executive; candidate: has 'badge'; else applicant.
+ *   nextGoal(progress, player) -> { kind: 'create' | 'recruiter' | 'level' | 'exam' | 'done', level: number | null,
+ *     floorId }   what the story wants next: make a character; see the recruiter; the lowest unlocked level not
+ *     yet played (no best score, or best < 1) with its floor; the exam; or done once hired. The UI turns it into words.
+ *   loadPlayer cross-field rules: hired is kept only with 'badge'; 'offer-seen' only with
+ *     hired; while created is false the avatar keeps only free options (others fall back to the default).
+ *   OFFER_SCORE equals FINAL_EXAM.gradeCutoffs.C (tested).
+ * src/game/progress.js
+ *   levelPassed(progress, level) -> boolean   1–7: progress.unlocked includes level + 1; 8: best[8] >= 1 (the
+ *     exam gate's rule); anything else false. LAST_LEVEL: 8. nextGoal and the UI use it; the UI must not infer passes itself.
+ *   Economy (tested): sum of every pickup + 8 × PAY.firstPass + PAY.offer >= sum of every shop price, and no
+ *     single item costs more than a player can hold after floor 2.
+ *
+ *   Tile placement: people and the shop stand on walkable tiles (mentors and security on
+ *     chairs) and block them; the mirror hangs on an outer wall tile and is used from the tile beside it; the
+ *     elevator is at (9, 0) and the spawn at (9, 1) on every floor; there are no 'sign' Things; the 'shop' Thing is
+ *     the seller. findPath returns null when `to` is outside the grid. moveTo throws RangeError unless the target is
+ *     a walkable tile of a known floor. payForLevel throws RangeError unless level is an integer 1–8 and correct an
+ *     integer 0–9999. collect, payForLevel and acceptOffer hold cash at CASH_MAX. nextGoal returns level 9 for the
+ *     exam, floorId 'lobby' for create and recruiter and 'executive' for done; if every unlocked level has a best
+ *     >= 1 but the next is still locked, it returns the lowest unlocked level not passed (levelPassed). Item ids are unique across slots.
+ *     FLAGS: 'badge', 'offer-seen', 'visited-bonds', 'visited-options', 'visited-executive'.
+ *     Offer timing: the UI calls acceptOffer on the exam score screen when examOffer is true, so
+ *     an earned offer survives closing the tab; the offer scene plays while hired is set and 'offer-seen' is not.
+ *
+ * ---------------------------------------------------------------------------------------------------------------
+ * Lobby activities and hidden rooms. See docs/spec/lobby-drills-and-quests.md for the scenarios.
+ * Rosa runs The Spare Button. Prompts and
+ * answer text of drill questions come from the game module (like the exam's); every other word (tricks, dialogue,
+ * narration, rumours, notebook pages, display names) is UI text keyed by the ids below.
+ * ---------------------------------------------------------------------------------------------------------------
+ * src/game/office.js (changes)
+ *   Two more floors after the four: { id: 'basement', number: 0, label: 'B', hidden: true } (mail room and
+ *     archive) and { id: 'roof', number: 5, label: 'R', hidden: true } (roof terrace; new walkable tile 'o' =
+ *     outdoor paving, new furniture tiles 'n' bench and 'g' planter, both not walkable). Floors 1–4 get
+ *     label '1'–'4', hidden: false. Elevator at (9, 0) and spawn at (9, 1) on every floor, as before.
+ *   New Things (spec B.1, D): lobby 'coach' (role 'coach'), 'barber', 'accessories', 'merch' (kind 'shop', like
+ *     'shop'); basement 'mailroom'; roof 'analyst-roof'; executive boardroom 'compliance' (all kind 'person',
+ *     role 'colleague' unless stated). A 'shop' Thing has stall: 'tailor' | 'barber' | 'accessories' | 'merch'
+ *     ('shop' itself is the tailor).
+ *   Hidden cash moves into furniture. Floor.pickups is replaced by Floor.spots:
+ *     Spot = { id, x, y, furniture, room, amount, special }   (x, y) is a non-walkable furniture tile;
+ *       furniture = the TILES name of that tile; room = a short id for the part of the floor (spec C table);
+ *       amount = whole dollars (0 for a special spot with no cash); special: null | 'printer' (quest 1) |
+ *       'roof-door' (the right-hand bookshelf on floor 3). The original 16 pickup IDs keep their amounts so older saves retain credit.
+ *   searchTarget(floor, { x, y }, facing) -> { x, y, furniture, spot: Spot | null } | null
+ *     The furniture tile the player faces (any non-walkable tile that is not wall, window or elevator and has no
+ *     Thing on it); null otherwise. Any furniture can be searched; only tiles with a Spot hold anything.
+ *   pickupAt and pickupNearby are removed. spotNearby(floor, { x, y }, player) -> boolean: an unsearched cash
+ *     spot within 2 tiles (for the screen-reader hint).
+ *   floorAccess also returns basement and roof (player flags 'basement-open', 'roof-open').
+ *   elevatorFloors(progress, player) -> Array<{ floorId, label, open: boolean, reason: null | 'badge' | 'bonds' |
+ *     'options' }> in panel order (roof, 4, 3, 2, 1, basement); hidden floors are left out until open.
+ *
+ * src/game/career.js (changes)
+ *   AVATAR gains a slot `body` with three free options 'woman', 'man', 'nonbinary' (changeable at the mirror; no
+ *     other option depends on it). PRESETS: { woman, man, nonbinary } -> a complete avatar of free options, the
+ *     default look the creator starts from. Every priced Option gains stall: 'tailor' | 'barber' | 'accessories'
+ *     | 'merch'. The seven merch items (spec D) are added with their ids, slots and prices.
+ *   AVATAR also gains a slot `headwear` ('none' free; priced, stall 'accessories': 'bow' 20, 'ribbon-band' 15,
+ *     'flower-clip' 15, 'top-hat' 40, 'beanie' 20, 'earmuffs' 20, 'headphones' 30), and the accessory 'speaker' 30
+ *     (a portable speaker, stall 'accessories'). The existing 'cap' and the merch 'tw-cap' move from accessory to
+ *     headwear (a save wearing or owning them keeps them). Every priced Option also has suits: Array<'woman' |
+ *     'man' | 'nonbinary'> (all three for most; bow, ribbon-band and flower-clip ['woman', 'nonbinary']; top-hat
+ *     ['man', 'nonbinary']): a display order hint only, never a restriction. The extra items cost $190 in total.
+ *     Guaranteed rewards cover the entire shop.
+ *   Player gains: searched: string[] (spot ids; replaces collected, and a stored `collected` is read as searched);
+ *     drill: { best: { [tier]: score }, passed: tier[], paid: { [tier]: score }, bestPays: { [tier]: 0–3 } };
+ *     quests: { [questId]: { step: integer, choice: 'A' | 'B' | 'C' | null, done: boolean } };
+ *     pages: string[] (notebook page ids: quest ids and 'mental-math'); shuffle: integer (fixed per save, drawn
+ *     by the caller and passed to newPlayer(seed), used to order quest choices).
+ *     loadPlayer validates all of it (same untrusted rules; cross-field: a done quest has a choice; 'roof-open'
+ *     and 'basement-open' only with the quest steps that grant them).
+ *   FLAGS gain 'basement-open', 'roof-open', 'coach-met', 'roof-told'.
+ *   search(player, spot) -> { player, amount }   first search of a cash spot pays its amount; later ones 0.
+ *   collect is removed. canBuy / buy / wear unchanged (an item is bought at any stall that sells it; the UI
+ *     lists a stall's items by Option.stall).
+ *   Economy test: sum of shop prices <= guaranteed cash as defined in spec E, computed from data.
+ *
+ * src/game/drill.js — the mental math drill (spec A)
+ *   DRILL: { tiers: { 1: {...}, 2: {...}, 3: {...} } } with questions, msPerQuestion or msPerRound, passMark,
+ *     families (and counts), firstPass pay, newBest pay and cap: named constants, spec A.4 and A.6.
+ *   createDrillRound(tier, seed) -> Question[]   10, 15 or 30 questions (tier 3 may end early on the clock)
+ *     Question = { family, input: 'keypad' | 'choice', prompt, options: string[4] | null, answer: number,
+ *       check: 'exact' | 'within5', answerText }   options are display strings; answerText is the correct answer
+ *       as shown after the question.
+ *   checkDrillAnswer(question, given) -> { correct: boolean, skipped: boolean }
+ *     given: the typed string (keypad), the chosen option index 0–3 (choice), or null (time ran out, or Skip in
+ *     tier 3: skipped true). Typed answers are normalised and checked as spec A.1.
+ *   drillResult(tier, answers: Array<{ correct, skipped, msLeft }>) -> { correct, wrong, skipped, net, score,
+ *     passed }   score an integer 0–9000 (spec A.4).
+ *   drillTierOpen(player, tier) -> boolean   1: always; 2: tier 1 passed; 3: tier 2 passed.
+ *   payForDrill(player, tier, result) -> { player, pay: { firstPass, newBest, total } }   spec A.6; also records
+ *     best and passed.
+ *
+ * src/game/quests.js — the six side quests, hidden places and rumours (spec B, C)
+ *   QUESTS: Array<{ id, opens, steps: Step[], choices: Array<{ key: 'A' | 'B' | 'C', grade: 'strong' | 'weak' |
+ *     'breach' }>, pay: { strong: 40, weak: 15, breach: 0 } }>   ids and order as spec B.9.
+ *     Step = { kind: 'talk' | 'search' | 'decide', thingId | spotId, floorId }  what finishes the step.
+ *   questState(progress, player, questId) -> { status: 'locked' | 'open' | 'active' | 'done', step: integer | null,
+ *     choice }   open = its condition holds but step 1 is not done; active = between step 1 and the end.
+ *   questsAt(progress, player, { thingId } | { spotId }) -> Array<{ questId, step: integer, kind }>
+ *     The quest steps that interacting with this person or searching this spot would play now (usually 0 or 1).
+ *     Includes the extra "ask about your desk" step on Tomasz and Kwame while quest 6 step 2 is active.
+ *   advanceQuest(progress, player, questId, step) -> Player   marks a talk or search step done, sets any flags
+ *     it grants ('basement-open', 'roof-told', 'roof-open') and the next step; throws RangeError if that step is
+ *     not the one questsAt would return.
+ *   choiceOrder(player, questId) -> Array<'A' | 'B' | 'C'>   the on-screen order, fixed per save by player.shuffle.
+ *   chooseQuest(progress, player, questId, key) -> { player, pay: number, grade }   the decide step: records the
+ *     choice, pays once, grants the notebook page; later steps (quests 1 and 3 continue after the choice) still
+ *     follow through advanceQuest.
+ *   questVariant(progress, 'bonds-or-options') -> 'bonds' | 'options'   spec B.8 (sum of best scores).
+ *   sideGoal(progress, player) -> { questId, step, kind, thingId | spotId, floorId } | null   the active quest
+ *     step to show as the second objective line (the most recently started active quest).
+ *   rumourFor(progress, player, thingId) -> rumourId | null   the first rumour in spec C table order whose
+ *     condition holds for this speaker and whose target is not yet found or started. RUMOURS lists the ids with
+ *     speaker and target, so the UI can key its lines and tests can check every cash rumour has a matching spot.
+ *   meetCoach(player) -> Player   sets 'coach-met' and grants the 'mental-math' page.
+ *
+ *   Storage and API details:
+ *     Quest record stored as { steps: number[] (finished step numbers), choice }; done is derived.
+ *     Step = { kind: 'talk' | 'ask' | 'search' | 'decide', thingId, spotId (exactly one set), floorId, needs:
+ *       number[], grants: flag | null }. 'ask' = the extra question on Tomasz and Kwame in quest 6. Quests 4 and 6
+ *       have four steps.
+ *     advanceQuest(progress, player, questId, step) -> { player, pay, done }; chooseQuest(progress, player, questId,
+ *       key) -> { player, pay, grade, done }. Both throw RangeError when that step is not playable now. Cash is paid
+ *       when the LAST step finishes (quest 1: Walt; quest 3: Ines); the notebook page is granted at the choice.
+ *     UI loop: questsAt(progress, player, { thingId } | { spotId }) -> [{ questId, step, kind }]; play the scene;
+ *       chooseQuest for 'decide', advanceQuest otherwise. questState.step = the lowest playable step or null.
+ *       questVariant returns null for quests other than 6. RUMOURS has 15 rows (a quest's own first line is offered
+ *       by questsAt, not as a rumour).
+ *     The roof bookshelf: searchTarget returns its spot (special 'roof-door') at any time; questsAt returns a step
+ *       for it only after Pilar's line, so before that the UI shows the flavour line.
+ *     Drill Question also has tier. payForDrill throws RangeError for a closed tier or a bad score.
+ *     Drill Question also has answerIndex (0–3 for choice, null for keypad); a choice is correct when the given
+ *       index equals it. checkDrillAnswer(question, null): tiers 1–2 wrong (not skipped), tier 3 skipped.
+ *       payForDrill pay = { firstPass, newBest, total, reason: 'first-pass' | 'new-best' | 'fail' | 'repeat' |
+ *       'cap' }; a new best pays only on a passing run that beats every earlier score for the tier (failed runs
+ *       included), after the first pass was paid, at most 3 times per tier.
+ *     setFlag rejects 'basement-open', 'roof-told', 'roof-open' (only quests grant them; on load they and pages are
+ *       derived from finished quest steps and 'coach-met'). newPlayer(seed = 0): the UI passes a random integer once,
+ *       at character creation. New players and legacy saves have body 'nonbinary' until they choose. 'none' exists in
+ *       both the accessory and headwear slots. Every Thing has stall (null unless kind 'shop').
+ *     The floor 2 printer is the spot with special 'printer' on a filing-cabinet tile (draw it as a printer).
+ *     Economy: PAY.firstPass 60; found cash $470 (four extra spots on the hidden floors); shop $1,240 over
+ *       32 items; guaranteed cash $1,280.
  * The UI owns the countdown display and timers; it calls checkAnswer(question, null) when time runs out.
  */
 
@@ -390,7 +630,8 @@ export { YIELD_HUNTER, createYieldHunterRound, checkYieldHunter, yieldHunterResu
 export { RATE_SHOCK, createRateShockRound, portfolioStats, evaluateRateShock } from './game/rateShock.js';
 export { CURVE_TRADER, createCurveTraderRound, resolveCurveTrade, curveTraderResult } from './game/curveTrader.js';
 export { SOURCE as CURVE_DATA_SOURCE } from '../data/treasury_curves.js';
-export { loadProgress, saveProgress, recordResult, isDeskUnlocked, recordExam } from './game/progress.js';
+export { loadProgress, saveProgress, recordResult, isDeskUnlocked, recordExam, levelPassed, LAST_LEVEL }
+  from './game/progress.js';
 export { INDEX } from './sim/index.js';
 export { PAYOFF_PUZZLE, createPayoffRound, checkPayoff, payoffResult } from './game/payoffPuzzle.js';
 export { PRICE_OPTION, createQuoteRound, resolveQuote, quoteResult } from './game/priceOption.js';
@@ -398,3 +639,16 @@ export { GREEK_GYM, createGreekGymRound, positionGreeks, bandCheck, greekGymResu
 export { HEDGE_OR_DIE, createHedgeRound, hedgeStep, hedgeOutcome, hedgeResult } from './game/hedgeOrDie.js';
 export { FINAL_EXAM, createExamDay, startExam, currentEvent, decide, markBook, buildQuiz, examResult }
   from './game/finalExam.js';
+export {
+  TILES, OFFICE, getFloor, isWalkable, step, findPath, thingNear, searchTarget, spotNearby, floorAccess,
+  elevatorFloors, levelOpen,
+} from './game/office.js';
+export {
+  CASH_MAX, FLAGS, AVATAR, PRESETS, PAY, OFFER_SCORE, newPlayer, loadPlayer, savePlayer, resetGame, createCharacter,
+  wear, canBuy, buy, search, setFlag, moveTo, payForLevel, examOffer, acceptOffer, careerStage, nextGoal,
+} from './game/career.js';
+export { DRILL, createDrillRound, checkDrillAnswer, drillResult, drillTierOpen, payForDrill } from './game/drill.js';
+export {
+  QUESTS, RUMOURS, questState, questsAt, advanceQuest, choiceOrder, chooseQuest, questVariant, sideGoal, rumourFor,
+  meetCoach,
+} from './game/quests.js';

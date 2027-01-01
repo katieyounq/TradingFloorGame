@@ -1,18 +1,18 @@
 /**
  * Glossary screen: every term in the game with its explanation and worked example, A to Z.
- * Reached from the start screen and the desk menu; Back returns to where the player came from.
+ * Reached from the title screen and the office; Back returns to where the player came from.
  */
 import { el, backButton, heading } from './dom.js';
 import { GLOSSARY } from './glossary.js';
 import { termExplanation } from './termHelp.js';
 
-const BACK = { start: 'start', desks: 'desks' };
+const BACK = { start: 'start', office: 'office' };
 
 /** Term ids sorted by title, ignoring case. */
 const SORTED_IDS = Object.keys(GLOSSARY)
   .sort((a, b) => GLOSSARY[a].title.localeCompare(GLOSSARY[b].title, 'en', { sensitivity: 'base' }));
 
-/** params.from: 'start' or 'desks' (the screen Back goes to; start if missing). */
+/** params.from: 'start' or 'office' (the screen Back goes to; start if missing). */
 export function glossaryScreen(nav, { from } = {}) {
   const back = BACK[from] || 'start';
   return el('section', { className: 'screen' }, [

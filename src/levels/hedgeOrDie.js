@@ -13,7 +13,7 @@ import { statItem, toneOf, toneFor } from '../ui/stats.js';
 import { createStepper } from '../ui/stepper.js';
 import { pnlChart } from '../ui/pnlChart.js';
 import { dataTable } from '../ui/table.js';
-import { newSeed, goToDesk, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
+import { newSeed, toOffice, liveRegion, finishLevel, verdictLine, resultActions, saveNote } from './shared.js';
 import { play } from '../ui/sound.js';
 import {
   formatIndexLevel, formatIndexQuote, formatOptionPrice, formatYield, formatSigned, formatSignedDollars, formatDollars,
@@ -21,7 +21,6 @@ import {
 } from '../ui/format.js';
 
 const LEVEL = 8;
-const DESK = 'options';
 const STEPS = HEDGE_OR_DIE.days * HEDGE_OR_DIE.stepsPerDay;
 const MAX_HEDGE = 100; // stepper bound in index units (UI input sanity; far beyond any sensible hedge of 10 options)
 /** Attribution parts: [key, row label, glossary id]. */
@@ -64,7 +63,7 @@ function lessonScreen(nav) {
     },
     actionLabel: 'Start hedging',
     onAction: () => nav.go('hedgeOrDie.round'),
-    onBack: () => goToDesk(nav, DESK),
+    onBack: () => toOffice(nav),
   });
 }
 
@@ -158,7 +157,7 @@ function roundScreen(nav) {
   }
 
   const screen = el('section', { className: 'screen' }, [
-    backButton(() => goToDesk(nav, DESK)),
+    backButton(() => toOffice(nav)),
     el('div', { className: 'question' }, [title]),
     news,
     chartSlot,
@@ -264,7 +263,7 @@ function resultsScreen(nav, { round, hedges }) {
   const result = hedgeResult(round, hedges);
   const { outcome, costBudget } = result;
   const costs = Math.abs(outcome.attribution.costs);
-  const { saved } = finishLevel(LEVEL, { correct: result.score, passed: result.passed });
+  const { saved, reward } = finishLevel(LEVEL, { correct: result.score, passed: result.passed });
   const reasons = [];
   if (outcome.breached) reasons.push('the risk limit was breached');
   if (!outcome.withinBudget) reasons.push('trading costs went over budget');
@@ -274,9 +273,8 @@ function resultsScreen(nav, { round, hedges }) {
     passed: result.passed,
     verdict: verdictLine({
       passed: result.passed,
-      level: LEVEL,
       rule: 'no breach and costs within budget',
-      unlocked: 'Options desk complete.',
+      unlocked: 'Options desk complete: your badge now opens floor 4.',
       notYet: reasons.join(' and '),
     }),
     details: el('div', { className: 'scenario-block' }, [
@@ -298,18 +296,13 @@ function resultsScreen(nav, { round, hedges }) {
       },
     ],
     debrief: debriefLines(round, hedges, result),
+    reward,
     note: saveNote(saved),
-    actions: resultActions(nav, {
-      level: LEVEL,
-      deskId: DESK,
-      retryScreen: HEDGE_OR_DIE_LEVEL.retryScreen,
-      passed: result.passed,
-      next: { label: 'Back to desks', go: () => nav.go('desks') },
-    }),
+    actions: resultActions(nav, HEDGE_OR_DIE_LEVEL.retryScreen),
   });
 }
 
-/** Level 8 entry for the menus. */
+/** Level 8 entry for the screen registry. */
 export const HEDGE_OR_DIE_LEVEL = {
   number: LEVEL,
   start: lessonScreen,

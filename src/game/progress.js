@@ -3,11 +3,14 @@
  * Stored data is untrusted: it is parsed in try/catch and only valid parts are kept.
  */
 
-const STORAGE_KEY = 'tradingFloor.progress';
-const FIRST_LEVEL = 1;
-const LAST_LEVEL = 8;
-const MIN_SCORE = 0;
-const MAX_SCORE = 9999; // each level defines its own score scale (src/contracts.js)
+/** The Storage key progress is saved under (also removed by resetGame in career.js). */
+export const STORAGE_KEY = 'tradingFloor.progress';
+/** The levels a mentor gives run from FIRST_LEVEL to LAST_LEVEL. */
+export const FIRST_LEVEL = 1;
+export const LAST_LEVEL = 8;
+/** Stored scores are integers from MIN_SCORE to MAX_SCORE; each level defines its own scale (src/contracts.js). */
+export const MIN_SCORE = 0;
+export const MAX_SCORE = 9999;
 const OPTIONS_FIRST_LEVEL = 5;
 const EXAM_LEVEL = 9;      // best[9] holds the final exam's best score (0–9999)
 const EXAM_GATE_LEVEL = 8; // the exam opens once level 8 has been passed (best[8] >= 1)
@@ -132,12 +135,23 @@ export function recordExam(progress, score) {
 
 /**
  * @param {{ unlocked: number[], best: object }} progress
+ * @param {number} level
+ * @returns {boolean} levels 1–7: the next level is unlocked (progress.unlocked includes level + 1); level 8: its
+ *   best score is 1 or more (the exam gate's rule); false for anything else
+ */
+export function levelPassed(progress, level) {
+  if (level === EXAM_GATE_LEVEL) return (progress.best?.[EXAM_GATE_LEVEL] ?? 0) >= 1;
+  return isLevel(level) && progress.unlocked.includes(level + 1);
+}
+
+/**
+ * @param {{ unlocked: number[], best: object }} progress
  * @param {'bonds'|'options'|'exam'} deskId
  * @returns {boolean} bonds: always; options: once level 5 is unlocked (level 4 passed); exam: once level 8 has
  *   been passed (best[8] >= 1)
  */
 export function isDeskUnlocked(progress, deskId) {
   if (deskId === 'bonds') return true;
-  if (deskId === 'exam') return (progress.best?.[EXAM_GATE_LEVEL] ?? 0) >= 1;
+  if (deskId === 'exam') return levelPassed(progress, EXAM_GATE_LEVEL);
   return deskId === 'options' && progress.unlocked.includes(OPTIONS_FIRST_LEVEL);
 }
