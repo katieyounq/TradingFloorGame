@@ -5,7 +5,7 @@
  * as labelled "?" buttons after the text.
  */
 import { el, button, backButton, heading } from './dom.js';
-import { termRow } from './termHelp.js';
+import { termRow, termExample } from './termHelp.js';
 
 /** One line: an optional bold lead-in, the text and its term buttons, as the children of an <li> or <p>. */
 function lineChildren(line) {
@@ -24,13 +24,9 @@ function lineChildren(line) {
  */
 function explainerBox({ title, lines, example = null }) {
   return el('section', { className: 'explainer', attrs: { 'aria-labelledby': 'explainer-title' } }, [
-    el('h2', { className: 'explainer__title', text: title, attrs: { id: 'explainer-title' } }),
+    el('h2', { text: title, attrs: { id: 'explainer-title' } }),
     el('ul', { className: 'explainer__lines' }, lines.map((line) => el('li', {}, lineChildren(line)))),
-    example ? el('div', { className: 'term-example' }, [
-      el('h3', { className: 'term-example__title', text: 'Example' }),
-      el('p', { text: example.text }),
-      el('ul', { className: 'explainer__steps' }, example.lines.map((text) => el('li', { text }))),
-    ]) : null,
+    example ? termExample([example.text], example.lines) : null,
   ]);
 }
 

@@ -56,7 +56,7 @@ const ENTRIES = {
     title: 'Maturity',
     body: [
       'The date a bond repays its face. Also used for the time left until then: a "2-year" or "30-year" '
-        + 'bond.',
+        + 'bond. Traders write it short: 2y, 10y, 30y.',
     ],
   },
   coupon: {
@@ -731,6 +731,18 @@ const ENTRIES = {
     example: [
       'Spot 4,804, strike 4,805, 28 days, rate 2.18%, dividend yield 1.98%, vol 28%: call worth 148.17 '
         + 'points.',
+    ],
+  },
+  'rate-dividend': {
+    title: 'Interest rate and dividend yield',
+    body: [
+      'The two smaller inputs to Black-Scholes. A higher interest rate makes calls a little dearer and puts '
+        + 'a little cheaper. A higher dividend yield (the index\'s yearly dividends as a % of its level) does '
+        + 'the opposite, because the index drops by each dividend it pays.',
+    ],
+    example: [
+      'Rate 2.18%, dividend yield 1.98%: they almost cancel, so a 4,805 call and a 4,805 put on a 4,804 '
+        + 'index are worth about the same (148.17 vs 148.44 points).',
     ],
   },
   'market-making': {

@@ -108,7 +108,7 @@ export function saveProgress(storage, progress) {
  */
 export function recordResult(progress, level, { correct, passed }) {
   const best = { ...progress.best };
-  best[level] = Object.hasOwn(best, level) ? Math.max(best[level], correct) : correct;
+  best[level] = Object.prototype.hasOwnProperty.call(best, level) ? Math.max(best[level], correct) : correct;
   const unlocked = [...progress.unlocked];
   if (passed && level < LAST_LEVEL && !unlocked.includes(level + 1)) unlocked.push(level + 1);
   unlocked.sort((a, b) => a - b);
@@ -126,7 +126,7 @@ export function recordResult(progress, level, { correct, passed }) {
 export function recordExam(progress, score) {
   if (!isScore(score)) throw new RangeError('recordExam: score must be an integer 0–9999');
   const best = { ...progress.best };
-  best[EXAM_LEVEL] = Object.hasOwn(best, EXAM_LEVEL) ? Math.max(best[EXAM_LEVEL], score) : score;
+  best[EXAM_LEVEL] = Object.prototype.hasOwnProperty.call(best, EXAM_LEVEL) ? Math.max(best[EXAM_LEVEL], score) : score;
   return { ...progress, best, examScores: topScores([...(progress.examScores ?? []), score]) };
 }
 

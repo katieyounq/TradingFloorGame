@@ -1572,7 +1572,6 @@ button.card:hover {
   line-height: 1;
 }
 
-.term-help:hover .term-help__glyph,
 .term-help:hover .term-help__face {
   color: var(--color-text);
 }
@@ -1634,7 +1633,6 @@ button.card:hover {
 }
 
 .term-dialog__title {
-  margin: 0;
   padding-top: var(--space-2);
   font-size: var(--text-lg);
   overflow-wrap: anywhere;
@@ -1650,11 +1648,6 @@ button.card:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
-
-.term-dialog__content p,
-.glossary__term p {
-  margin: 0;
 }
 
 .term-example {
@@ -1688,19 +1681,15 @@ button.card:hover {
   border-radius: var(--radius-md);
 }
 
-.explainer__title {
-  margin: 0;
-}
-
 .explainer__lines,
-.explainer__steps {
+.term-example__steps {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
 .explainer__lines li,
-.explainer__steps li {
+.term-example__steps li {
   padding-left: var(--space-3);
   border-left: 2px solid var(--color-border);
 }
@@ -1721,7 +1710,6 @@ button.card:hover {
 }
 
 .glossary__title {
-  margin: 0;
   overflow-wrap: anywhere;
 }
 

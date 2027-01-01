@@ -29,7 +29,8 @@ const HOW_TO_READ = {
   title: 'How to read a bond price',
   lines: [
     { lead: 'Prices are per 100 of face:', text: 'what the bond costs for every $100 it repays at maturity. To get '
-      + 'dollars, take price ÷ 100 × face: 99.5 on $1mm face is $995,000.', terms: ['face'] },
+      + 'dollars, take price ÷ 100 × face: 99.5 on $1mm face is $995,000.',
+    terms: ['treasury', 'price-per-100', 'face'] },
     { lead: 'A point', text: 'is 1 on that scale, i.e. 1% of face: $10,000 on $1mm.', terms: ['point'] },
     { lead: 'Treasuries are quoted in 32nds of a point:', text: '99-16 means 99 + 16/32 = 99.5, and a "+" adds half '
       + 'a 32nd (99-16+ = 99.515625). One 32nd on $1mm is $312.50.', terms: ['thirty-seconds'] },
@@ -71,11 +72,8 @@ function lessonScreen(nav) {
       { text: 'Yields up, prices down. Yields down, prices up. Always opposite.', terms: ['yield', 'price-yield'] },
       { text: 'Why: a bond pays a fixed coupon. When new bonds yield more, yours is worth less, so its price falls.',
         terms: ['bond', 'coupon'] },
-      { text: 'Yields move in basis points: 1 basis point (bp) = 0.01%.', terms: ['basis-point'] },
       { text: 'Longer maturity, bigger move: on $1mm, 1 bp is worth about $200 on a 2-year, $450 on a 5-year, $850 on '
-        + 'a 10-year and $1,500–2,500 on a 30-year.', terms: ['maturity', 'mm'] },
-      { text: 'Treasury prices are quoted per 100 face in 32nds: 99-24 = 99 + 24/32, and a + adds half a 32nd '
-        + '(99-24+ = 99.765625).', terms: ['treasury', 'price-per-100', 'thirty-seconds'] },
+        + 'a 10-year and $1,500–2,500 on a 30-year (that is each bond\'s DV01).', terms: ['maturity', 'mm', 'dv01'] },
     ],
     explainer: HOW_TO_READ,
     callout: {

@@ -68,7 +68,7 @@ Body: Trader shorthand for millions of dollars. $1mm = $1,000,000; $5mm = $5,000
 
 ### id: maturity
 Title: Maturity
-Body: The date a bond repays its face. Also used for the time left until then: a "2-year" or "30-year" bond.
+Body: The date a bond repays its face. Also used for the time left until then: a "2-year" or "30-year" bond. Traders write it short: 2y, 10y, 30y.
 
 ### id: coupon
 Title: Coupon
@@ -489,6 +489,14 @@ Title: Black-Scholes
 Body: The standard formula for a European option's value. It uses spot, strike, time to expiry, interest rate,
 dividend yield and volatility. It assumes the index moves randomly with constant vol.
 Example: Spot 4,804, strike 4,805, 28 days, rate 2.18%, dividend yield 1.98%, vol 28%: call worth 148.17 points.
+
+### id: rate-dividend
+Title: Interest rate and dividend yield
+Body: The two smaller inputs to *Black-Scholes*. A higher interest rate makes calls a little dearer and puts a
+little cheaper. A higher dividend yield (the index's yearly dividends as a % of its level) does the opposite,
+because the index drops by each dividend it pays.
+Example: Rate 2.18%, dividend yield 1.98%: they almost cancel, so a 4,805 call and a 4,805 put on a 4,804 index are
+worth about the same (148.17 vs 148.44 points).
 
 ### id: market-making
 Title: Market making

@@ -15,6 +15,7 @@ import { statItem, toneOf } from '../ui/stats.js';
 import { dataTable } from '../ui/table.js';
 import { bookDashboard } from '../ui/bookDashboard.js';
 import { termHelp, termRow } from '../ui/termHelp.js';
+import { termsIn } from '../ui/examTerms.js';
 import { getStorage } from '../ui/storage.js';
 import { play } from '../ui/sound.js';
 import { newSeed, liveRegion, bindKeys, markPick, saveNote } from './shared.js';
@@ -38,48 +39,9 @@ const LIMIT_NAMES = {
 };
 const TENORS = [2, 5, 10, 30];
 
-/**
- * Words in the engine's headlines, outcomes, choices and reasons, and the glossary term each one names, in display
- * order. termsRow() shows a labelled "?" for every term found, so terms inside answer buttons and engine text are
- * still explained (the "?" never goes inside a button).
- */
-const TEXT_TERMS = [
-  [/\bCPI\b|\bm\/m\b/, 'cpi'],
-  [/payrolls|jobs report/i, 'payrolls'],
-  [/\bFOMC\b/, 'fomc'],
-  [/\bFed\b/, 'fed'],
-  [/consensus/i, 'consensus'],
-  [/hawkish|dovish/i, 'hawkish-dovish'],
-  [/front end|long end/i, 'front-end'],
-  [/off-the-run/i, 'off-the-run'],
-  [/\bmid\b/i, 'mid'],
-  [/bid\/ask/i, 'bid-ask'],
-  [/client/i, 'client-edge'],
-  [/downgrade|notch/i, 'downgrade'],
-  [/fallen angel/i, 'fallen-angel'],
-  [/investment grade|high yield|\bIG\b|\bHY\b/, 'investment-grade'],
-  [/\bCDX\b/, 'cdx'],
-  [/flight to quality/i, 'flight-to-quality'],
-  [/short squeeze/i, 'short-squeeze'],
-  [/\bATM\b|at the money/i, 'moneyness'],
-  [/\bvol\b/i, 'implied-vol'],
-  [/\bDV01\b/, 'dv01'],
-  [/\bCS01\b/, 'cs01'],
-  [/\bdelta\b/i, 'delta'],
-  [/\bgamma\b/i, 'gamma'],
-  [/\bvega\b/i, 'vega'],
-  [/\btheta\b|time decay/i, 'theta'],
-  [/index units?/i, 'index-unit'],
-  [/hedge/i, 'delta-hedging'],
-  [/stress/i, 'stress-loss'],
-  [/headroom/i, 'headroom'],
-  [/\bstop\b|stopped out/i, 'stop-loss'],
-];
-
 /** A row of labelled "?" buttons for the glossary terms named in `texts` (null when none). */
 function termsRow(...texts) {
-  const all = texts.filter(Boolean).join(' ');
-  const ids = TEXT_TERMS.filter(([pattern]) => pattern.test(all)).map(([, id]) => id);
+  const ids = termsIn(texts.filter(Boolean).join(' '));
   return ids.length ? termRow(ids) : null;
 }
 

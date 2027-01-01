@@ -9,7 +9,7 @@ import { SCREENS, recoveryFor } from './screens.js';
 import { errorScreen } from './errorScreen.js';
 import { el } from './dom.js';
 import { isSoundOn, setSound, play } from './sound.js';
-import { watchTermDuplicates } from './termHelp.js';
+import { watchTermDuplicates, closeTerm } from './termHelp.js';
 
 const root = document.getElementById('app');
 watchTermDuplicates(root);
@@ -45,6 +45,7 @@ function runLeaveHandlers() {
 }
 
 function show(screen) {
+  closeTerm(); // an explanation never stays open over a new screen
   root.replaceChildren(appBar, screen);
   const title = root.querySelector('[data-screen-heading]');
   if (title) title.focus();

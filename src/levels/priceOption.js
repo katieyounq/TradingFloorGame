@@ -74,8 +74,9 @@ function quoteFacts(quote) {
     statItem({ label: `${INDEX.name} spot`, value: formatIndexLevel(market.spot), term: 'index' }),
     statItem({
       label: 'Rate · dividend yield', value: `${formatYield(market.rate)} · ${formatYield(market.divYield)}`,
+      term: 'rate-dividend',
     }),
-    statItem({ label: 'Model vol', value: formatYield(market.vol), term: 'model-true-vol' }),
+    statItem({ label: 'Model vol', value: formatYield(market.vol), term: ['model-true-vol', 'skew'] }),
     statItem({
       label: 'Model value', value: `${formatOptionPrice(quote.modelValue)} pts`, term: ['black-scholes', 'index-point'],
     }),

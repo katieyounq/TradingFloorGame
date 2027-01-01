@@ -4,6 +4,7 @@
  * start() always clears any previous timer first; the caller must call stop() when leaving the screen.
  */
 import { el } from './dom.js';
+import { closeTerm } from './termHelp.js';
 
 const TICK_MS = 100;
 const LOW_SECONDS = 3;
@@ -40,6 +41,7 @@ export function createCountdown(seconds) {
       show(left);
       if (left <= 0) {
         stop();
+        closeTerm(); // the round moves on: don't leave an explanation open over it
         onExpire();
       }
     }, TICK_MS);
