@@ -8,7 +8,7 @@
 
 import { OFFICE, isWalkable, floorAccess } from './office.js';
 import {
-  STORAGE_KEY as PROGRESS_KEY, FIRST_LEVEL, LAST_LEVEL, MIN_SCORE, MAX_SCORE, levelPassed,
+  STORAGE_KEY as PROGRESS_KEY, isLevel, isScore, levelPassed,
 } from './progress.js';
 import { FINAL_EXAM } from './finalExam.js';
 import { CASH_MAX, addCash } from './cash.js';
@@ -136,14 +136,6 @@ export function newPlayer(seed = 0) {
   };
 }
 
-function isLevel(value) {
-  return Number.isInteger(value) && value >= FIRST_LEVEL && value <= LAST_LEVEL;
-}
-
-function isScore(value) {
-  return Number.isInteger(value) && value >= MIN_SCORE && value <= MAX_SCORE;
-}
-
 function findOption(slot, optionId) {
   return SLOTS.includes(slot) ? AVATAR[slot].find((item) => item.id === optionId) : undefined;
 }
@@ -209,12 +201,16 @@ function cleanFlags(value, hired, quests) {
   });
 }
 
-/** The notebook pages earned, in the stored order where there is one. */
+/**
+ * The notebook pages earned, in the stored order where there is one (first copy of each kept). Linear in the
+ * stored array's length, so a huge hand-edited array cannot stall loading.
+ */
 function cleanPages(value, earned) {
-  const kept = Array.isArray(value)
-    ? value.filter((page, index) => earned.includes(page) && value.indexOf(page) === index)
-    : [];
-  return [...kept, ...earned.filter((page) => !kept.includes(page))];
+  const kept = new Set();
+  if (Array.isArray(value)) {
+    for (const page of value) if (earned.includes(page)) kept.add(page);
+  }
+  return [...kept, ...earned.filter((page) => !kept.has(page))];
 }
 
 function cleanShuffle(value) {
@@ -303,7 +299,8 @@ export function resetGame(storage) {
 /**
  * Finishes the character creator.
  * @param {object} player a Player
- * @param {{ skin: string, hair: string, hairColor: string, outfit: string, accessory: string }} avatar option ids
+ * @param {{ body: string, skin: string, hair: string, hairColor: string, outfit: string, accessory: string,
+ *   headwear: string }} avatar option ids, one for each of the seven AVATAR slots
  * @returns {object} the Player with this avatar and created: true
  * @throws {RangeError} unless every slot holds a free option
  */
@@ -318,7 +315,7 @@ export function createCharacter(player, avatar) {
 
 /**
  * @param {object} player a Player
- * @param {'skin'|'hair'|'hairColor'|'outfit'|'accessory'} slot
+ * @param {'body'|'skin'|'hair'|'hairColor'|'outfit'|'accessory'|'headwear'} slot a key of AVATAR
  * @param {string} optionId
  * @returns {object} the Player wearing the option
  * @throws {RangeError} unless the option exists in that slot and is free or owned

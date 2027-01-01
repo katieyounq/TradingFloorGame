@@ -4,7 +4,7 @@
  * and Mo's lines are the spec's, word for word). Question prompts and answers come from src/game/drill.js.
  */
 import { DRILL } from '../../contracts.js';
-import { formatDollars, formatScore, plural } from '../format.js';
+import { formatDollars, formatScore, plural, MINUS } from '../format.js';
 
 /** The trick for each question family (spec A.3), shown with a missed question and in the notebook. */
 export const TRICKS = Object.freeze({
@@ -119,7 +119,7 @@ export function verdictText(tier, result) {
 
 /** A net count with a true minus sign: -3 -> "−3". */
 export function formatNet(net) {
-  return net < 0 ? `−${-net}` : String(net);
+  return net < 0 ? `${MINUS}${-net}` : String(net);
 }
 
 /**

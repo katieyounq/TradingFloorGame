@@ -14,7 +14,7 @@ import { FIRM } from './story.js';
 
 export function creatorScreen(nav) {
   const { storage, progress } = loadGame();
-  const body = el('div', { className: 'creator__step' });
+  const body = el('div');
   const title = heading(1, 'Who is applying?');
   const lead = el('p', { className: 'muted' });
 
@@ -61,7 +61,7 @@ export function creatorScreen(nav) {
       onClick: () => customise(PRESETS[choice]),
     }, [
       spriteCanvas(PRESETS[choice], { scale: 6 }).node,
-      el('span', { className: 'preset__name', text: OPTION_NAMES[choice] }),
+      el('span', { text: OPTION_NAMES[choice] }),
     ]));
     body.replaceChildren(el('div', { className: 'presets' }, cards));
   }

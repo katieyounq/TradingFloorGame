@@ -4,9 +4,9 @@
  * The pad only edits text; whether the text is a right answer is the game module's business.
  */
 import { el } from '../dom.js';
+import { MINUS } from '../format.js';
 
 const MAX_LENGTH = 12;
-const MINUS = '\u2212';
 const KEY_ROWS = [['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3']];
 
 /**
@@ -21,7 +21,7 @@ const KEY_ROWS = [['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3']];
 export function createKeypad({ withSkip, onEnter, onSkip }) {
   let typed = '';
   let locked = false;
-  const shown = el('span', { className: 'drill-display__typed', attrs: { 'aria-live': 'polite' } });
+  const shown = el('span', { attrs: { 'aria-live': 'polite' } });
   const empty = el('span', {
     className: 'drill-display__empty', text: 'Your answer', attrs: { 'aria-hidden': 'true' },
   });

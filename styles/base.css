@@ -497,6 +497,21 @@ dd {
   color: var(--color-text-muted);
 }
 
+/* A label with several named "?" buttons: the buttons wrap on their own line under the label, the value stays
+   level with the label's first line. */
+.stats__item--terms {
+  align-items: baseline;
+}
+
+.stats__item--terms dt {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.stats--row .stats__item--terms .term-row {
+  justify-content: center;
+}
+
 .stats__item dd {
   font-family: var(--font-mono);
   font-weight: 600;

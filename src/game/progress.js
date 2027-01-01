@@ -24,7 +24,8 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isLevel(value) {
+/** True for an integer level number FIRST_LEVEL–LAST_LEVEL (the exam is not a level). */
+export function isLevel(value) {
   return Number.isInteger(value) && value >= FIRST_LEVEL && value <= LAST_LEVEL;
 }
 
@@ -39,7 +40,8 @@ function isBestKey(key) {
   return (isLevel(level) || level === EXAM_LEVEL) && String(level) === key;
 }
 
-function isScore(value) {
+/** True for an integer score MIN_SCORE–MAX_SCORE. */
+export function isScore(value) {
   return Number.isInteger(value) && value >= MIN_SCORE && value <= MAX_SCORE;
 }
 

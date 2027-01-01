@@ -14,12 +14,13 @@ const TIERS = Object.keys(DRILL.tiers).map(Number);
 
 /**
  * Mo's greeting; the round panel opens when it ends (then: 'coach'). The first talk hands over the "Mental
- * math" notebook page (effect 'coach').
+ * math" notebook page (effect 'coach'); it opens with his after-the-offer line when the player is already hired.
+ * Every later talk uses his ordinary "back for more" line, so the after-the-offer greeting is never repeated.
  */
 export function coachScript({ player }) {
   const say = (text, effect) => ({ who: WHO, text, effect });
   if (player.flags.includes('coach-met')) {
-    return { steps: [say(player.hired ? COACH.firstHired : COACH.later)], then: 'coach' };
+    return { steps: [say(COACH.later)], then: 'coach' };
   }
   const lines = player.hired ? [COACH.firstHired, ...COACH.first] : COACH.first;
   return {

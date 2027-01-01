@@ -604,16 +604,20 @@ function pointsFor({ basePoints, speedPoints, msPerQuestion }, msLeft) {
  * @param {1|2|3} tier
  * @param {Array<{ correct: boolean, skipped: boolean, msLeft: number }>} answers one per question answered or
  *   timed out, in order (a question still on screen when tier 3's clock ran out is left out). msLeft: whole
- *   milliseconds left on that question's clock (tiers 1–2; ignored in tier 3).
+ *   milliseconds left on that question's clock (tiers 1–2, where it must be a finite number; ignored in tier 3).
  * @returns {{ correct: number, wrong: number, skipped: number, net: number, score: number, passed: boolean }}
  *   counts of answers; net = correct − wrongPenalty × wrong (it can be negative in tier 3); score: a whole
  *   number 0–9,000 (spec A.4); passed: correct >= passMark in tiers 1–2, net >= passMark in tier 3
- * @throws {RangeError} unless tier is 1, 2 or 3 and there are no more answers than the tier has questions
+ * @throws {RangeError} unless tier is 1, 2 or 3, there are no more answers than the tier has questions and, in
+ *   tiers 1–2, every msLeft is a finite number
  */
 export function drillResult(tier, answers) {
   assertTier('drillResult', tier);
   const settings = DRILL.tiers[tier];
   if (answers.length > settings.questions) throw new RangeError('drillResult: more answers than questions');
+  if (settings.pointsPerNet === null && !answers.every((answer) => Number.isFinite(answer.msLeft))) {
+    throw new RangeError('drillResult: msLeft must be a finite number of milliseconds');
+  }
   const right = answers.filter((answer) => answer.correct);
   const skipped = answers.filter((answer) => !answer.correct && answer.skipped).length;
   const wrong = answers.length - right.length - skipped;

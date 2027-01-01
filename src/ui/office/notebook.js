@@ -4,7 +4,7 @@
  * page of mental math tricks. "Terms": a dictionary of the glossary terms the levels played so far have taught.
  * Pages and terms not found yet are counted but never named.
  */
-import { QUESTS, questVariant } from '../../contracts.js';
+import { QUESTS, MATH_PAGE, questVariant } from '../../contracts.js';
 import { el, button } from '../dom.js';
 import { panelHead } from './panelHost.js';
 import { QUEST_TEXT, NOTEBOOK, PAGE_HEADINGS, GRADE_NAMES, choiceLabels } from './questText.js';
@@ -13,7 +13,6 @@ import { GLOSSARY } from '../glossary.js';
 import { termExplanation } from '../termHelp.js';
 import { learnedByLevel, TERMS_TOTAL } from './termsLearned.js';
 
-const MATH_PAGE = 'mental-math';
 /** The words of the Terms tab. */
 const TERMS = {
   empty: 'Terms you meet at the desks are collected here.',
@@ -21,11 +20,11 @@ const TERMS = {
   byName: 'A to Z',
   filter: 'Filter terms',
 };
-/** Every quest has a page, and the coach gives one more. */
-export const PAGES_TOTAL = QUESTS.length + 1;
+/** Every page there is to find: one per quest, plus the coach's mental math page. */
+export const PAGES_TOTAL = [...QUESTS.map((quest) => quest.id), MATH_PAGE].length;
 
 function section(title, children) {
-  return el('section', { className: 'page__section' }, [
+  return el('section', {}, [
     el('h4', { className: 'page__heading', text: title }), ...children,
   ]);
 }
@@ -133,7 +132,7 @@ function termsTab(progress) {
       all.sort((a, b) => GLOSSARY[a.id].title.localeCompare(GLOSSARY[b.id].title, 'en', { sensitivity: 'base' }));
       list.replaceChildren(entries(all));
     } else {
-      list.replaceChildren(...found.map((group) => el('section', { className: 'terms__group' }, [
+      list.replaceChildren(...found.map((group) => el('section', {}, [
         el('h3', { className: 'terms__heading', text: group.heading }), entries(group.items),
       ])));
     }

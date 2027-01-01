@@ -4,7 +4,6 @@
  * trading day has been played. Nothing is stored for this: it is read from saved progress every time.
  */
 import { OFFICE } from '../../contracts.js';
-import { GLOSSARY } from '../glossary.js';
 import { LEVELS } from '../../levels/catalog.js';
 import { CAST } from './cast.js';
 import { floorLine } from './story.js';
@@ -50,8 +49,12 @@ export const LEVEL_TERMS = Object.freeze({
     'residual', 'delta-hedging'],
 });
 
-/** How many terms the glossary holds. */
-export const TERMS_TOTAL = Object.keys(GLOSSARY).length;
+/**
+ * How many terms can be learned: the distinct glossary ids across LEVEL_TERMS (the levels and the exam). A
+ * glossary entry that no level or the exam teaches (it is still readable in the glossary) is not counted, so a
+ * player who has played everything reaches the total.
+ */
+export const TERMS_TOTAL = new Set(Object.values(LEVEL_TERMS).flat()).size;
 
 /** Where a level is played: its floor and the person who gives it. */
 function sourceOf(level) {

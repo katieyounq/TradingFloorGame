@@ -268,8 +268,8 @@ the round's seed. T1/T2/T3 are the three tiers. A family not listed for a tier i
 
 ### A.6 Drill payments
 
-First pass: T1 **$20**, T2 **$30**, T3 **$50**. New best: **$5**, only on a passing run whose score beats the
-score already paid for, and at most **3 times per tier**. (Scores move in small steps because of the speed bonus,
+First pass: T1 **$20**, T2 **$30**, T3 **$50**. New best: **$5**, only on a passing run whose score beats every
+earlier score for that tier (failed runs included), after the first pass was paid, and at most **3 times per tier**. (Scores move in small steps because of the speed bonus,
 so without the cap a patient player could collect $5 hundreds of times.) Most the drill can ever pay: $145.
 Results wording: "Cash earned: $20. Mo pays up: first pass of the warm-up. Your cash: $X."
 
@@ -279,7 +279,7 @@ Results wording: "Cash earned: $20. Mo pays up: first pass of the warm-up. Your 
 
 ### B.1 Rules for all six
 
-- **Steps:** at most three (talk, fetch or find, decide). The current step shows as a second, smaller objective
+- **Steps:** two to four (talk, fetch or find, decide; `missing-before-the-number` and `bonds-or-options` have four). The current step shows as a second, smaller objective
   line under the main one, e.g. "Side quest: take the bag to Walt in the basement."
 - **Where quests start:** from a colleague or an object, never from a mentor's own talk. When a quest needs a
   mentor to speak, it is either a scripted scene or one extra choice added to that mentor's talk while the step is
@@ -317,8 +317,8 @@ Results wording: "Cash earned: $20. Mo pays up: first pass of the warm-up. Your 
 Neither is on the elevator panel or in the floor directory until found. Once found, each is a normal floor.
 
 - **Basement (panel label "B · Basement"): mail room and archive.** Opens during quest 1, when Joon hands the
-  player the confidential-waste bag (any of the three choices leads there). Narration: "Joon taps his pass on your
-  visitor badge. 'That's the basement added. Button B. Most people here have never pressed it.'"
+  player the sealed confidential-waste bag (any of the three choices leads there). Narration: "Joon rings security,
+  and the basement is added to your visitor badge. 'Button B. Most people here have never pressed it.'"
 - **Roof terrace (panel label "R · Roof terrace").** Two conditions, in order: Pilar has told the player about the
   stairs (quest 4, step 1), then the player searches the **bookshelf at the right-hand end of the floor 3
   bookshelf wall**. Narration: "One section of shelving swings inward. Concrete stairs, a fire door, daylight."
@@ -351,8 +351,9 @@ Outcomes:
   That is a client's confidential order. You do not get to hand it round as colour." Then Joon: "You told a
   trader what my client is doing before I had worked a single bond of it. If he had traded ahead of that order,
   it would be front-running and it would be his job and mine. Never again."
-- Then, in every case, Joon: "This belongs in the confidential bin, and the bin on this floor is full. Take the
-  bag down to Walt in the mail room for me." (Basement opens, B.2.)
+- Then, in every case, Joon: "This belongs in the confidential bin, and the bin on this floor is full. The bag is
+  sealed; take it down to Walt in the mail room for me." Narration: "Joon rings security, and the basement is added
+  to your visitor badge. 'Button B. Most people here have never pressed it.'" (Basement opens, B.2.)
 
 **Step 3 — fetch.** Talk to Walt in the basement.
 - Walt: "Confidential waste from the second floor? Hand it over. It all gets shredded by six." / "You would be
@@ -453,13 +454,16 @@ After the choice, the side objective is: A "Report the tip to Ines, compliance, 
   nothing more, and you do not tell him what I said." / "For the record, your day with Gwen is a simulation and
   this changes nothing in it. The habit is what is real." Cash $40.
 - B → Ines: "Hugo has been telling that story to half the lobby, and he says he told you first. What did you do
-  with it?" / Narration: "You tell her." / Ines: "Planning to trade on it is the offence in the making. It does
-  not matter that it might be false, or that the book upstairs is a simulation. On a real desk that is insider
-  dealing: your career, and possibly a courtroom." / "When you think you may have inside information you stop,
+  with it?" / Narration: "You tell her." / Ines: "Planning to trade on it is already a conduct problem here, whether
+  or not it is true, and whether or not the book upstairs is a simulation. Trading on it would be insider dealing:
+  your career, and possibly a courtroom." / "When you think you may have inside information you stop,
   you tell compliance, and you tell no one else. That is the whole procedure." No cash.
 - C → Ines: "Hugo has been telling that story to half the lobby, and he says he told you first. You did not trade
   on it. Good. You also did not tell me." / "I cannot restrict a name I do not know about, and I cannot protect
   you from a story I hear second. Staying clean is half of it. Reporting is the other half." Cash $15.
+
+Every ending closes with Ines: "And about Gwen's day: a downgrade can turn up in it whatever Hugo says, because
+the day is built to test how you react to headlines. React when the headline comes. Never before it, on a whisper."
 
 The exam is not changed by any choice: the Northwind event, its odds and its grading stay exactly as they are.
 
@@ -540,8 +544,8 @@ Felix:
 - Felix: "You have done the level. You call it. What do we tell him?"
 
 **Step 2 — decide.**
-- A (**strong**): "Not at mid, but I'll improve for the size: 63.5 for all 500, good for one minute. Tell him it
-  is the tightest we can be with the model this uncertain."
+- A (**strong**): "Not at mid, but he is a big client, so meet him part of the way: 63.5 for all 500, good for
+  one minute. Tell him it is the tightest we can be with the model this uncertain."
 - B (weak): "Fine. 62 for all 500. He's too big a client to lose."
 - C (weak): "No. The ask is 64. He can take it or leave it."
 
@@ -558,10 +562,10 @@ Outcomes:
   not look for it." / Dmitri: "A no with a reason I can sell. A no on its own I cannot." Cash $15.
 
 **Why the others are weaker.**
-- B: dealing at mid gives away the whole spread, which is the desk's pay for the risk that the model is
-  wrong, and teaches the other side that pressure works.
-- C: it protects today's price and damages the relationship that brings tomorrow's orders, when a
-  better price for a large order was available.
+- B: dealing at mid gives away all of the desk's edge, which is its pay for the risk that the model is wrong,
+  and teaches the other side that pressure works.
+- C: it protects today's price and damages the relationship that brings tomorrow's orders, when there was room
+  inside the spread to meet a client worth keeping part of the way.
 
 **Notebook page**
 - The interview question: "Tell me about a time you had to deal with a difficult person."
@@ -671,23 +675,23 @@ Search lines: found, "You search the {furniture}. {amount}, folded small. Yours 
 | Speaker | When | Line | Points at |
 |---|---|---|---|
 | Hugo | has badge | "Otis waters the plant by his counter every morning and never looks in the pot. I'm just saying." | cash: lobby, plant by reception |
-| Bea | has badge | "Rosa swears there is money down the back of her shelves. She also swears she is too busy to look." | cash: lobby, tailor's shelves |
-| Otis | has badge | "People sit on those sofas by the window for an hour before an interview. Things fall out of pockets." | cash: lobby, right-hand sofa |
+| Bea | has badge | "Rosa says somebody from recruiting tucks money behind her shelves for candidates. She also swears she is too busy to look." | cash: lobby, tailor's shelves |
+| Otis | has badge | "Recruiting hides a few dollars in those window sofas for candidates. I see them do it at seven. I see nothing after that." | cash: lobby, right-hand sofa |
 | Joon | floor 2 open | "Nobody has opened the cupboard under the coffee machine since the spring. Could be anything in there." | cash: bonds, kitchen cupboard |
-| Leo | floor 2 open | "When a meeting runs long, people empty their pockets onto the table. Look under it some time." | cash: bonds, meeting room table |
+| Leo | floor 2 open | "When I was a candidate, somebody had taped a twenty under the meeting-room table for whoever looked. The desk still does it." | cash: bonds, meeting room table |
 | Farah | floor 2 open | "Somebody keeps leaving pages on the printer. One day it will be something that matters." | quest 1 start |
 | Farah | quest 1 done | "The filing cabinets by the printer are where things go to be forgotten. Not only paper." | cash: bonds, printer-corner cabinet |
 | Bea | Level 1 passed | (quest 2, step 1 line) | quest 2 start |
 | Bea | Level 2 passed, quest 1 not started | "Our old trade tickets live in the basement archive. There is a button for it in the elevator, once your badge has been let in. Ask the bond desk about their confidential bin." | basement, quest 1 |
 | Tess | floor 3 open | "Pilar is worried about Mateo. Ask her. She is in the quiet room." | quest 4 start |
-| Tess | quest 4 started | "I lost a twenty down the quiet-room sofa in my first week. I have never had the nerve to dig for it in front of Pilar." | cash: options, quiet-room sofa |
+| Tess | quest 4 started | "In my first week Pilar told me the quiet-room sofa is where this desk hides its candidate money. I have never had the nerve to dig in front of her." | cash: options, quiet-room sofa |
 | Dmitri | Level 6 passed | (quest 5, step 1 scene) | quest 5 start |
 | Dmitri | quest 5 done | "Traders hide things in books because they think sales never read. Try the shelves left of the elevator." | cash: options, left bookshelf |
-| Mateo | quest 4 done | "Check the planters up here. The night security team plays cards on the roof, and somebody always leaves their winnings behind." | cash: roof, planter |
+| Mateo | quest 4 done | "Check the planters up here. The night team hides a few dollars for whichever candidate finds the roof. Tradition." | cash: roof, planter |
 | Walt | basement open | "Third cabinet in the archive sticks. Things that stick get left alone. That is all I will say." | cash: basement, archive cabinet |
 | Vikram | floor 4 open | "The boardroom gets cleaned on Fridays. It is not Friday. Look under the table." | cash: executive, boardroom table |
 | Emil | floor 4 open | (quest 6, step 1 lines) | quest 6 start |
-| Emil | quest 6 done | "Gwen's sofa has swallowed more than one bonus cheque. If she invites you to sit, check the cushions. Discreetly." | cash: executive, corner-office sofa |
+| Emil | quest 6 done | "Gwen hides the biggest candidate envelope in her own sofa. If she invites you to sit, check the cushions. Discreetly." | cash: executive, corner-office sofa |
 | Hugo | floor 4 open | (quest 3, step 1 lines) | quest 3 start |
 
 Not every cash spot has a rumour: the unhinted ones reward players who search everything. When a person has two
@@ -702,7 +706,7 @@ Rosa keeps her thing id `shop`, her name and her business name. All four busines
 
 | Thing id | Person · business | Sells | Lines |
 |---|---|---|---|
-| `shop` | Rosa · Needle & Thread (tailor) | outfits | Before the offer: "Looking the part never lost anyone an interview. Have a look. Everything is paid for with your own cash." · After: "The new intern! You will want something that survives a twelve-hour day." · Cannot afford: "Not yet. Pass another desk and come back; I will keep it on the rail." |
+| `shop` | Rosa · The Spare Button (tailor) | outfits | Before the offer: "Looking the part never lost anyone an interview. Have a look. Everything is paid for with your own cash." · After: "The new intern! You will want something that survives a twelve-hour day." · Cannot afford: "Not yet. Pass another desk and come back; I will keep it on the rail." |
 | `barber` | Sal · The Sharp Ratio (barber) | hair style, hair colour | Before: "Sit, sit. Traders notice two things: a bad price and a bad haircut. I can only fix one." · After: "An intern's cut? Short at the sides, and long enough on top to pull at when the market turns." · Cannot afford: "No cash, no chair. Sal has a risk limit too." |
 | `accessories` | Yuki · Tick & Tie (accessories) | accessories | Before: "One good detail is enough. Two is a statement. Three, and you are in sales." · After: "Congratulations. The lanyard is compulsory now, I'm afraid. Everything else is a choice." · Cannot afford: "It will still be here. Unlike most prices in this building." |
 | `merch` | Nell · The Wren's Nest (firm merchandise) | Tallgrass & Wren merch (table below) | Before: "Everything with the wren on it. Candidates buy the mug, interns buy the hoodie, and managing directors get the umbrella for free, which tells you how this place works." · After: "An intern! You are allowed to wear the fleece without irony now." · Cannot afford: "The wren does not do credit. Come back when a desk has passed you." |
@@ -713,41 +717,39 @@ Rosa keeps her thing id `shop`, her name and her business name. All four busines
 |---|---|---|---|
 | `tw-hoodie` | Tallgrass & Wren hoodie | outfit | $45 |
 | `tw-fleece` | Trading-floor fleece vest | outfit | $55 |
-| `tw-cap` | Wren cap | accessory | $20 |
+| `tw-cap` | Wren cap | headwear | $20 |
 | `tw-tote` | Canvas tote bag | accessory | $20 |
 | `tw-mug` | Wren travel mug | accessory | $15 |
 | `tw-umbrella` | Firm umbrella | accessory | $25 |
 | `tw-lanyard` | Green-and-gold lanyard | accessory | $20 |
 
-Seven items, **$200** in all. The shop total goes from $850 to **$1,050**. Found and earned cash still covers it
-(section E: guaranteed cash is $1,070). Section E shows the initial budget before the headwear and speaker expansion.
+Seven items, **$200** in all. With the headwear items and the portable speaker sold by Yuki, the shop has 32 items
+costing **$1,240**; guaranteed cash is **$1,280** (section E).
 
 ---
 
 ## E. Cash and the economy
 
-The table compares the original budget with the first expansion. Including headwear and the speaker, the shop costs $1,240. The eight level rewards ($480), offer ($250), hidden cash ($470) and first two drill tiers ($50) guarantee $1,280.
-
-| Source | Original | With drills and quests | Notes |
-|---|---|---|---|
-| Level first passes (8 × $50) | 400 | 400 | unchanged |
-| Offer | 250 | 250 | unchanged |
-| Found cash | 270 | 370 | 16 old spots, now in furniture, + $50 basement + $50 roof |
-| Drill first passes | — | 100 | $20 / $30 / $50 |
-| Drill new bests | — | up to 45 | $5, at most 3 per tier |
-| Quests | — | 0 to 240 | strong $40, weak $15, breach $0 |
-| Level new bests | $10 each | $10 each | unchanged |
-| **Guaranteed** (see below) | 920 | **1,070** | |
-| **Most, without level new bests** | 920 | **1,405** | |
-| Shop total | 850 | **1,050** | the old $850 + $200 of merch |
+| Source | Amount | Notes |
+|---|---|---|
+| Level first passes (8 × $60) | 480 | once per level |
+| Offer | 250 | once |
+| Found cash | 470 | 24 spots in furniture, including the basement and roof |
+| Drill first passes | 100 | $20 / $30 / $50 |
+| Drill new bests | up to 45 | $5, at most 3 per tier |
+| Quests | 30 to 240 | strong $40, weak $15, breach $0; two quests have no breach choice |
+| Level new bests | $10 each | only when a later pass beats the score already paid for |
+| **Guaranteed** (see below) | **1,280** | |
+| **Most, without level new bests** | **1,585** | |
+| Shop total | **1,240** | 32 items |
 
 - **Guaranteed cash** is what a player has who does everything but never passes drill tier 3, never sets a new
-  best and picks the lowest-paying choice in every quest: 400 + 250 + 370 + 50 (T1 + T2) + 0 = **$1,070**.
-  Requirement: **shop total ≤ guaranteed cash**, so everything can always be bought. $1,050 ≤ $1,070 holds, with
-  $20 to spare.
-- A player who answers every quest well and passes all three drill tiers has about $355 more than the shop
-  costs. That is deliberate: the reward for the strong answers is buying the wardrobe sooner, not a second
-  wardrobe.
+  best and picks the lowest-paying choice in every quest: 480 + 250 + 470 + 50 (T1 + T2) + 30 = **$1,280**.
+  Requirement: **shop total ≤ guaranteed cash**, so everything can always be bought. $1,240 ≤ $1,280 holds, with
+  $40 to spare. Without any drill pass the guarantee is $1,230, so the tier 1 and tier 2 passes are part of it.
+- A player who answers every quest well and passes all three drill tiers has $300 more than the shop costs ($345
+  with every drill new best, as in the table).
+  That is deliberate: the reward for the strong answers is buying the wardrobe sooner, not a second wardrobe.
 - Quest and drill cash is the player's own money, like all cash. Nothing here can be farmed: quests pay once,
   drill first passes pay once, drill new bests are capped.
 - Who pays: Mo for the drill; the person named in each quest outcome. None of it is "the desk's" money.
@@ -766,8 +768,8 @@ Drill
 - `within5`: for 25,324, 24,058 and 26,590 pass; 24,057 and 26,591 fail.
 - Tier mix matches A.4 exactly; scores are whole numbers 0–9,000; pass rules as stated; T3 net can go negative
   and the score stays 0.
-- Payments: first pass once per tier; new best only on a passing run that beats the paid score, at most 3 per
-  tier; a fail pays nothing.
+- Payments: first pass once per tier; new best only on a passing run that beats every earlier score for the tier
+  (failed runs included), after the first pass, at most 3 per tier; a fail pays nothing.
 
 Quests and places
 - Each quest: its opening condition, its steps in order, exactly three choices with one strong; cash 40 / 15 / 0

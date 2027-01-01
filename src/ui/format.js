@@ -3,7 +3,8 @@
  * Negative numbers use the Unicode minus sign (−) so signs read clearly.
  */
 
-const MINUS = '−';
+/** The true minus sign, shared by every screen that writes a negative number. */
+export const MINUS = '\u2212';
 const wholeDollars = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
 const WORD_JOINER = '\u2060'; // keeps the sign on the same line as the number when text wraps

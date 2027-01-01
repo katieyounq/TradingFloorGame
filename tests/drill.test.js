@@ -721,6 +721,14 @@ test('drillResult: scores are whole numbers 0-9,000 for any answers, and bad inp
   for (const tier of [0, 4, '1', null]) assert.throws(() => drillResult(tier, []), RangeError);
   assert.throws(() => drillResult(1, answers([11, RIGHT])), RangeError, 'more answers than questions');
   assert.throws(() => drillResult(3, answers([31, RIGHT])), RangeError);
+  // Tiers 1–2 score the time left, so it must be a finite number of milliseconds; tier 3 ignores it.
+  for (const msLeft of [undefined, null, NaN, Infinity, '5000']) {
+    for (const kind of [RIGHT, WRONG, SKIP]) {
+      assert.throws(() => drillResult(1, [{ ...kind, msLeft }]), RangeError, String(msLeft));
+      assert.throws(() => drillResult(2, [{ ...RIGHT, msLeft: 1000 }, { ...kind, msLeft }]), RangeError);
+    }
+    assert.equal(drillResult(3, [{ ...RIGHT, msLeft }]).score, 300);
+  }
 });
 
 test('a whole round scored end to end: answering every question as shown is a perfect score', () => {

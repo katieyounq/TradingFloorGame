@@ -15,7 +15,7 @@ import {
   DRILL, createDrillRound, checkDrillAnswer, drillResult, drillTierOpen, payForDrill, loadPlayer, savePlayer,
 } from '../../contracts.js';
 import { el, button, heading } from '../dom.js';
-import { formatScore } from '../format.js';
+import { formatScore, MINUS } from '../format.js';
 import { getStorage } from '../storage.js';
 import { play } from '../sound.js';
 import { statItem } from '../stats.js';
@@ -30,7 +30,6 @@ const FEEDBACK_MS = 1100; // tiers 1–2: how long the right answer stays up bef
 const FLASH_MS = 600;     // tier 3: how long the tick or cross stays up (the next question is already there)
 const LONG_PROMPT = 36;  // prompts with more characters than this are set in the smaller size
 const CHOICE_KEYS = ['1', '2', '3', '4'];
-const MINUS = '\u2212';
 
 /** What each finished round came to, so a round is paid for once however often its results are built. */
 const settled = new WeakMap();
@@ -109,6 +108,7 @@ function roundScreen(nav, { tier }) {
   let index = -1;
   let phase = 'between'; // 'question' | 'between' (feedback, or waiting on the Paused panel) | 'done'
   let holdTimer = null;
+  let roundStarted = false; // tier 3: whether the round clock has been started
   let flashTimer = null;
 
   const count = el('p', { className: 'drill__count' });
@@ -192,6 +192,11 @@ function roundScreen(nav, { tier }) {
     index += 1;
     if (!roundClock) {
       showFeedback('', null);
+      clock.start();
+    } else if (!roundStarted) {
+      // Tier 3: the round clock starts with the first question shown, including after a Continue when the
+      // round screen was built on a hidden page.
+      roundStarted = true;
       clock.start();
     }
     showQuestion(how);
@@ -312,7 +317,6 @@ function roundScreen(nav, { tier }) {
     paused,
     live,
   ]);
-  if (roundClock) clock.start();
   nextQuestion();
   return screen;
 }

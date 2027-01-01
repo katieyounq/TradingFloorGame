@@ -720,6 +720,24 @@ test('loadPlayer cross-field: notebook pages are exactly the ones earned', () =>
   assert.deepEqual(loadPlayer(stored({ pages: ['mental-math'] })).pages, []);
 });
 
+test('loadPlayer: a huge hand-edited pages array loads quickly with the right pages', () => {
+  // About 3.6 MB of JSON, within localStorage's usual 5 MB: junk first, then many copies of one earned page.
+  const pages = [
+    ...Array(600000).fill('junk'), 'the-tip', ...Array(170000).fill('mental-math'), 'made-up', 'the-tip',
+  ];
+  const storage = stored({
+    flags: ['badge', 'coach-met'],
+    quests: { 'the-tip': { steps: [1, 2], choice: 'B' }, 'read-it-back': { steps: [1, 2, 3], choice: 'A' } },
+    pages,
+  });
+  const started = performance.now();
+  const player = loadPlayer(storage);
+  const elapsed = performance.now() - started;
+  // Stored order of the first copy of each earned page, then the earned page the save left out.
+  assert.deepEqual(player.pages, ['the-tip', 'mental-math', 'read-it-back']);
+  assert.ok(elapsed < 2000, `loadPlayer took ${Math.round(elapsed)} ms`);
+});
+
 test('loadPlayer: shuffle must be a whole number 0 to 2^32 - 1', () => {
   for (const bad of [-1, 1.5, 2 ** 32, '7', null, [7], {}, true]) {
     assert.equal(loadPlayer(stored({ shuffle: bad })).shuffle, 0, JSON.stringify(bad));

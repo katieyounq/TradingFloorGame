@@ -4,6 +4,7 @@
  * The value is UI state; what it means (a price on the tick, a quantity) is up to the caller's format().
  */
 import { el } from './dom.js';
+import { MINUS } from './format.js';
 import { termHelp } from './termHelp.js';
 
 /**
@@ -30,7 +31,7 @@ export function createStepper({
     const node = el('button', {
       className: 'btn btn--ghost stepper__step',
       attrs: { type: 'button', 'aria-label': `${verb} ${label} by ${stepLabel(size)}` },
-    }, [el('span', { text: `${delta < 0 ? '−' : '+'}${stepLabel(size)}`, attrs: { 'aria-hidden': 'true' } })]);
+    }, [el('span', { text: `${delta < 0 ? MINUS : '+'}${stepLabel(size)}`, attrs: { 'aria-hidden': 'true' } })]);
     node.addEventListener('click', () => {
       if (node.getAttribute('aria-disabled') === 'true') return;
       const { min, max } = bounds();

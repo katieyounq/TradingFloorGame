@@ -36,7 +36,7 @@ import {
 import {
   questSceneAt, askScript, outcomeScript, sideLine, questMarks, sideSpot,
 } from './questScenes.js';
-import { furnitureName, searchLine, ROOF_DOOR_TELL } from './lobbyText.js';
+import { furnitureName, searchLine, ROOF_DOOR_TELL, ROOF_DOOR_OPEN } from './lobbyText.js';
 
 /** How long the elevator doors stay closed during a ride, in ms. */
 const RIDE_MS = 700;
@@ -135,6 +135,14 @@ export function officeScreen(nav, params, { bestLabel }) {
     onInteract: () => interactNear(),
     onAdvance: () => dialogue.advance(),
     onEscape: () => panels.close(),
+  });
+  // Cleanup is registered as soon as the key and blur listeners exist, so they never outlive a screen whose build
+  // failed part-way (frame and timers start empty; removing a resize listener that was never added is harmless).
+  nav.onLeave(() => {
+    window.cancelAnimationFrame(frame);
+    window.removeEventListener('resize', fit);
+    input.detach();
+    timers.forEach((id) => window.clearTimeout(id));
   });
   const walker = createWalker({
     nextDirection: input.next,
@@ -296,7 +304,7 @@ export function officeScreen(nav, params, { bestLabel }) {
       return;
     }
     if (spot && spot.special === 'roof-door') {
-      showNotice(ROOF_DOOR_TELL);
+      showNotice(player.flags.includes('roof-open') ? ROOF_DOOR_OPEN : ROOF_DOOR_TELL);
       return;
     }
     const found = spot ? search(player, spot) : { player, amount: 0 };
@@ -529,12 +537,6 @@ export function officeScreen(nav, params, { bestLabel }) {
   });
 
   window.addEventListener('resize', fit);
-  nav.onLeave(() => {
-    window.cancelAnimationFrame(frame);
-    window.removeEventListener('resize', fit);
-    input.detach();
-    timers.forEach((id) => window.clearTimeout(id));
-  });
 
   place(start.floorId, start.tile, start.facing);
   frame = window.requestAnimationFrame(tick);

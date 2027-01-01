@@ -70,10 +70,10 @@ export const QUEST_TEXT = {
       ],
     },
     after: [
-      ['colleague-bonds-1', 'This belongs in the confidential bin, and the bin on this floor is full. Take the '
-        + 'bag down to Walt in the mail room for me.'],
-      [null, 'Joon taps his pass on your visitor badge. \'That\'s the basement added. Button B. Most people '
-        + 'here have never pressed it.\''],
+      ['colleague-bonds-1', 'This belongs in the confidential bin, and the bin on this floor is full. The bag is '
+        + 'sealed; take it down to Walt in the mail room for me.'],
+      [null, 'Joon rings security, and the basement is added to your visitor badge. \'Button B. Most people here '
+        + 'have never pressed it.\''],
     ],
     side: {
       2: 'decide what to do with the page on the floor 2 printer.',
@@ -178,22 +178,31 @@ export const QUEST_TEXT = {
             + 'up. I will speak to Hugo. You do nothing more, and you do not tell him what I said.'],
           ['compliance', 'For the record, your day with Gwen is a simulation and this changes nothing in it. '
             + 'The habit is what is real.'],
+          ['compliance', 'And about Gwen\'s day: a downgrade can turn up in it whatever Hugo says, because the '
+            + 'day is built to test how you react to headlines. React when the headline comes. Never before it, '
+            + 'on a whisper.'],
         ],
         B: [
           ['compliance', 'Hugo has been telling that story to half the lobby, and he says he told you first. '
             + 'What did you do with it?'],
           [null, 'You tell her.'],
-          ['compliance', 'Planning to trade on it is the offence in the making. It does not matter that it '
-            + 'might be false, or that the book upstairs is a simulation. On a real desk that is insider '
-            + 'dealing: your career, and possibly a courtroom.'],
+          ['compliance', 'Planning to trade on it is already a conduct problem here, whether or not it is true, '
+            + 'and whether or not the book upstairs is a simulation. Trading on it would be insider dealing: your '
+            + 'career, and possibly a courtroom.'],
           ['compliance', 'When you think you may have inside information you stop, you tell compliance, and you '
             + 'tell no one else. That is the whole procedure.'],
+          ['compliance', 'And about Gwen\'s day: a downgrade can turn up in it whatever Hugo says, because the '
+            + 'day is built to test how you react to headlines. React when the headline comes. Never before it, '
+            + 'on a whisper.'],
         ],
         C: [
           ['compliance', 'Hugo has been telling that story to half the lobby, and he says he told you first. '
             + 'You did not trade on it. Good. You also did not tell me.'],
           ['compliance', 'I cannot restrict a name I do not know about, and I cannot protect you from a story I '
             + 'hear second. Staying clean is half of it. Reporting is the other half.'],
+          ['compliance', 'And about Gwen\'s day: a downgrade can turn up in it whatever Hugo says, because the '
+            + 'day is built to test how you react to headlines. React when the headline comes. Never before it, '
+            + 'on a whisper.'],
         ],
       }[choice]),
     },
@@ -307,8 +316,8 @@ export const QUEST_TEXT = {
     },
     append: [],
     choices: {
-      A: 'Not at mid, but I\'ll improve for the size: 63.5 for all 500, good for one minute. Tell him it is the '
-        + 'tightest we can be with the model this uncertain.',
+      A: 'Not at mid, but he is a big client, so meet him part of the way: 63.5 for all 500, good for one minute. '
+        + 'Tell him it is the tightest we can be with the model this uncertain.',
       B: 'Fine. 62 for all 500. He\'s too big a client to lose.',
       C: 'No. The ask is 64. He can take it or leave it.',
     },
@@ -337,10 +346,10 @@ export const QUEST_TEXT = {
       2: 'Dmitri and Felix are waiting for your price on floor 3.',
     },
     why: {
-      B: 'Dealing at mid gives away the whole spread, which is the desk\'s pay for the risk that the model is '
+      B: 'Dealing at mid gives away all of the desk\'s edge, which is its pay for the risk that the model is '
         + 'wrong, and teaches the other side that pressure works.',
-      C: 'It protects today\'s price and damages the relationship that brings tomorrow\'s orders, when a better '
-        + 'price for a large order was available.',
+      C: 'It protects today\'s price and damages the relationship that brings tomorrow\'s orders, when there was '
+        + 'room inside the spread to meet a client worth keeping part of the way.',
     },
     page: {
       question: 'Tell me about a time you had to deal with a difficult person.',

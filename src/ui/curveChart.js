@@ -12,6 +12,7 @@ import { dataTable } from './table.js';
 const WIDTH = 340;
 const HEIGHT = 210;
 const MARGIN = { top: 14, right: 16, bottom: 40, left: 46 };
+const WIDE_TICKS_LEFT = 56; // left margin when the y ticks have two decimals ("4.75"), so the axis title clears them
 const TICK_STEPS = [0.0025, 0.005, 0.01]; // y-axis tick spacing (decimal yields), smallest that gives <= 6 ticks
 let chartCount = 0;
 
@@ -37,10 +38,11 @@ function yScale(values) {
 export function curveChart({ tenors, series, title }) {
   chartCount += 1;
   const titleId = `curve-chart-title-${chartCount}`;
-  const plotW = WIDTH - MARGIN.left - MARGIN.right;
-  const plotH = HEIGHT - MARGIN.top - MARGIN.bottom;
   const scale = yScale(series.flatMap(({ curve }) => tenors.map((t) => curve.yields[t])));
-  const x = (i) => MARGIN.left + (plotW * i) / (tenors.length - 1);
+  const left = scale.decimals === 2 ? WIDE_TICKS_LEFT : MARGIN.left;
+  const plotW = WIDTH - left - MARGIN.right;
+  const plotH = HEIGHT - MARGIN.top - MARGIN.bottom;
+  const x = (i) => left + (plotW * i) / (tenors.length - 1);
   const y = (value) => MARGIN.top + plotH * (1 - (value - scale.min) / (scale.max - scale.min));
 
   const yieldsText = (curve) => tenors.map((t) => `${formatTenor(t)} ${formatYield(curve.yields[t])}`).join(', ');
@@ -57,9 +59,9 @@ export function curveChart({ tenors, series, title }) {
   for (const tick of scale.ticks) {
     root.append(
       svg('line', {
-        class: 'chart__grid', x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: y(tick), y2: y(tick),
+        class: 'chart__grid', x1: left, x2: WIDTH - MARGIN.right, y1: y(tick), y2: y(tick),
       }),
-      svg('text', { class: 'chart__tick', x: MARGIN.left - 6, y: y(tick) + 4, 'text-anchor': 'end' },
+      svg('text', { class: 'chart__tick', x: left - 6, y: y(tick) + 4, 'text-anchor': 'end' },
         (tick * 100).toFixed(scale.decimals)),
     );
   }
@@ -72,10 +74,10 @@ export function curveChart({ tenors, series, title }) {
   root.append(
     svg('line', {
       class: 'chart__axis',
-      x1: MARGIN.left, x2: WIDTH - MARGIN.right, y1: HEIGHT - MARGIN.bottom, y2: HEIGHT - MARGIN.bottom,
+      x1: left, x2: WIDTH - MARGIN.right, y1: HEIGHT - MARGIN.bottom, y2: HEIGHT - MARGIN.bottom,
     }),
     svg('text', {
-      class: 'chart__axis-title', x: MARGIN.left + plotW / 2, y: HEIGHT - 6, 'text-anchor': 'middle',
+      class: 'chart__axis-title', x: left + plotW / 2, y: HEIGHT - 6, 'text-anchor': 'middle',
     }, 'Maturity'),
     svg('text', {
       class: 'chart__axis-title',
