@@ -497,19 +497,33 @@ dd {
   color: var(--color-text-muted);
 }
 
-/* A label with several named "?" buttons: the buttons wrap on their own line under the label, the value stays
-   level with the label's first line. */
+/* A label with several named "?" buttons: the buttons sit on their own line under the label and wrap between
+   buttons, never inside one. The value stays level with the label's first line while there is room, otherwise it
+   moves under the buttons, like the value of any other row that runs out of room. */
 .stats__item--terms {
   align-items: baseline;
 }
 
 .stats__item--terms dt {
   flex: 1 1 8rem;
-  min-width: 0;
+}
+
+.stats__item--terms .term-help__label {
+  white-space: nowrap;
 }
 
 .stats--row .stats__item--terms .term-row {
   justify-content: center;
+}
+
+@media (max-width: 30rem) {
+  .stats__item--terms .term-help--labelled {
+    padding-inline: 0;
+  }
+
+  .stats__item--terms .term-help--labelled .term-help__face {
+    padding-left: var(--space-2);
+  }
 }
 
 .stats__item dd {
