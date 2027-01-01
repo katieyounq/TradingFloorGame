@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FLAGS, AVATAR, PRESETS, PAY, OFFER_SCORE, CASH_MAX, newPlayer, loadPlayer, savePlayer, resetGame,
-  createCharacter, wear, canBuy, buy, search, setFlag, moveTo, payForLevel, examOffer, acceptOffer, careerStage,
+  createCharacter, setName, NAME_MAX, wear, canBuy, buy, search, setFlag, moveTo, payForLevel, examOffer, acceptOffer, careerStage,
   nextGoal,
 } from '../src/game/career.js';
 import { DRILL } from '../src/game/drill.js';
@@ -21,7 +21,8 @@ const SHOP = SLOTS.flatMap((slot) => AVATAR[slot]).filter((item) => item.price >
 const SPOTS = OFFICE.floors.flatMap((floor) => floor.spots);
 const CASH_SPOTS = SPOTS.filter((spot) => spot.amount > 0);
 const PLAYER_KEYS = [
-  'at', 'avatar', 'cash', 'created', 'drill', 'flags', 'hired', 'owned', 'pages', 'paid', 'quests', 'searched', 'shuffle',
+  'at', 'avatar', 'cash', 'created', 'drill', 'flags', 'hired', 'name', 'owned', 'pages', 'paid', 'quests', 'searched',
+  'shuffle',
 ];
 const sum = (amounts) => amounts.reduce((total, amount) => total + amount, 0);
 
@@ -104,6 +105,9 @@ function assertValidPlayer(player) {
   assertValidExtras(player);
   assert.equal(typeof player.created, 'boolean');
   assert.equal(typeof player.hired, 'boolean');
+  assert.equal(typeof player.name, 'string');
+  assert.ok([...player.name].length <= NAME_MAX && player.name === player.name.trim(), `name "${player.name}"`);
+  assert.ok(!/\p{C}|\s{2}/u.test(player.name), 'a name is plain one-line text');
   assert.ok(Number.isInteger(player.cash) && player.cash >= 0 && player.cash <= CASH_MAX, `cash ${player.cash}`);
   assert.deepEqual(Object.keys(player.avatar).sort(), [...SLOTS].sort());
   for (const slot of SLOTS) {
@@ -295,6 +299,7 @@ test('newPlayer: not created, a free default avatar, no cash, nothing owned, fou
   assertValidPlayer(player);
   assert.deepEqual(player, {
     created: false,
+    name: '',
     avatar: {
       body: 'nonbinary', skin: 'skin-1', hair: 'short', hairColor: 'black', outfit: 'shirt', accessory: 'none',
       headwear: 'none',
@@ -326,6 +331,7 @@ test('save then load round-trips a full player', () => {
   const storage = fakeStorage();
   const player = {
     created: true,
+    name: 'Ada María',
     avatar: {
       body: 'woman', skin: 'skin-4', hair: 'bun', hairColor: 'brown', outfit: 'blazer', accessory: 'glasses',
       headwear: 'bow',
@@ -355,11 +361,45 @@ test('save then load round-trips a full player', () => {
 
 test('savePlayer stores only Player fields and never throws', () => {
   const storage = fakeStorage();
-  savePlayer(storage, { ...newPlayer(), name: 'someone', extra: [1] });
+  savePlayer(storage, { ...newPlayer(), nickname: 'someone', extra: [1] });
   assert.deepEqual(Object.keys(JSON.parse(storage.data[PLAYER_KEY])).sort(), PLAYER_KEYS);
   assert.equal(savePlayer(null, newPlayer()), false);
   assert.equal(savePlayer(throwingStorage, newPlayer()), false);
   assert.equal(savePlayer(storage, null), false);
+});
+
+test('setName keeps a name as plain one-line text of at most NAME_MAX characters', () => {
+  const player = newPlayer();
+  assert.equal(NAME_MAX, 20);
+  assert.equal(setName(player, 'Ada').name, 'Ada');
+  assert.equal(player.name, '', 'the input player is not changed');
+  assert.equal(setName(player, '  Ada   Lovelace \n').name, 'Ada Lovelace');
+  assert.equal(setName(player, 'Zoë O’Neil-Smith').name, 'Zoë O’Neil-Smith');
+  assert.equal(setName(player, 'a\u0000b\tc\u200Bd\u202Ee').name, 'a b c d e');
+  assert.equal(setName(player, 'x'.repeat(50)).name, 'x'.repeat(NAME_MAX));
+  assert.equal(setName(player, `${'x'.repeat(NAME_MAX - 1)} yz`).name, 'x'.repeat(NAME_MAX - 1), 'no trailing space');
+  assert.equal(setName(player, '😀'.repeat(30)).name, '😀'.repeat(NAME_MAX), 'whole characters are kept');
+  assert.equal(setName(player, '<b onclick="x()">hi</b>').name, '<b onclick="x()">hi<', 'text, never markup');
+  for (const none of ['', '   ', '\n\t', null, undefined, 42, {}, ['Ada'], true]) {
+    assert.equal(setName({ ...player, name: 'Ada' }, none).name, '', JSON.stringify(none));
+  }
+  assertValidPlayer(setName(player, ' \u0007 Grace  Hopper '));
+  assert.equal(setName(setName(player, 'Ada'), 'Grace').name, 'Grace');
+});
+
+test('loadPlayer cleans a stored name and keeps the rest of the save', () => {
+  const cases = [
+    ['Ada', 'Ada'], ['  Ada\n  Lovelace ', 'Ada Lovelace'], ['y'.repeat(500), 'y'.repeat(NAME_MAX)],
+    [42, ''], [null, ''], [['Ada'], ''], [{ toString: 'Ada' }, ''],
+  ];
+  for (const [name, expected] of cases) {
+    const player = loadPlayer(stored(JSON.stringify({ created: true, cash: 30, name })));
+    assertValidPlayer(player);
+    assert.equal(player.name, expected, JSON.stringify(name));
+    assert.equal(player.cash, 30);
+  }
+  const legacy = loadPlayer(stored(JSON.stringify({ created: true, cash: 30 })));
+  assert.equal(legacy.name, '', 'a save from before names existed has no name');
 });
 
 test('loadPlayer: stored data that is not a player object gives a new player', () => {
@@ -542,6 +582,7 @@ test('a legacy save loads whole: found cash, items, cap, payments, flags and pos
   assertValidPlayer(player);
   assert.deepEqual(player, {
     created: true,
+    name: '',
     avatar: {
       body: 'nonbinary', skin: 'skin-5', hair: 'quiff', hairColor: 'teal', outfit: 'pinstripe', accessory: 'none',
       headwear: 'cap',

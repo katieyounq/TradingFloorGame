@@ -46,6 +46,8 @@ const NOTICE_MS = 4500;
 /** Room kept free above and below the canvas for the HUD, the controls and the dialogue box, in CSS pixels. */
 const RESERVED_HEIGHT = 300;
 const MIN_HEIGHT = 224;
+/** Tiles kept in view around the player when the page has to scroll to follow them. */
+const FOLLOW_MARGIN = 2;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -118,7 +120,9 @@ export function officeScreen(nav, params, { bestLabel }) {
   const notice = el('p', { className: 'office__notice', attrs: { 'aria-hidden': 'true' } });
   notice.hidden = true;
   const view = el('div', { className: 'office__view' }, [canvas, floats, notice, curtain]);
-  const act = button('', () => interactNear(), 'btn btn--primary office__act');
+  // Always laid out, and only made invisible when there is nothing to use, so the page does not jump as the
+  // player walks up to someone and away again. It starts with words in it so its height never changes.
+  const act = button('Talk', () => interactNear(), 'btn btn--primary office__act office__act--idle');
   const unsaved = el('p', { className: 'muted office__hint', text: NOT_SAVED_NOTE });
 
   const panels = createPanelHost((open, cover) => {
@@ -126,7 +130,10 @@ export function officeScreen(nav, params, { bestLabel }) {
     controls.hidden = open;
     view.hidden = cover;
     refreshAct();
-    if (!open) title.focus({ preventScroll: true });
+    if (!open) {
+      title.focus({ preventScroll: true });
+      follow();
+    }
   });
   const isBusy = () => dialogue.isOpen() || panels.isOpen() || riding || opening !== null;
   const input = createInput({
@@ -135,6 +142,12 @@ export function officeScreen(nav, params, { bestLabel }) {
     onInteract: () => interactNear(),
     onAdvance: () => dialogue.advance(),
     onEscape: () => panels.close(),
+    // The elevator panel and the floor directory sit under the map: a walking key leaves them.
+    onWalkAway: () => {
+      if (!panels.isOpen() || panels.covers() || dialogue.isOpen() || riding) return false;
+      panels.close();
+      return true;
+    },
   });
   // Cleanup is registered as soon as the key and blur listeners exist, so they never outlive a screen whose build
   // failed part-way (frame and timers start empty; removing a resize listener that was never added is harmless).
@@ -151,6 +164,7 @@ export function officeScreen(nav, params, { bestLabel }) {
       play('step');
       hideNotice();
       refreshAct();
+      follow();
     },
     onArrive: arrive,
     onTurn: () => facingChanged(),
@@ -186,6 +200,7 @@ export function officeScreen(nav, params, { bestLabel }) {
     const goal = offerPending(player) ? { kind: 'exam' } : nextGoal(progress, player);
     hud.update({
       ...shownCareer(progress, player),
+      name: player.name,
       floor: walker.floor,
       goal: `Next: ${goalText(goal)}`,
       side: sideLine(progress, player),
@@ -208,11 +223,14 @@ export function officeScreen(nav, params, { bestLabel }) {
     return furniture ? { kind: 'furniture', ...furniture } : thingNear(floor, pos, facing);
   }
 
-  /** Shows the "Talk to…" or "Search the…" button; never leaves keyboard focus on a hidden one. */
+  /**
+   * Shows the "Talk to…" or "Search the…" button, or makes it invisible (it keeps its place; an invisible
+   * button cannot be focused, pressed or read out); never leaves keyboard focus on an invisible one.
+   */
   function refreshAct() {
     const target = isBusy() || walker.isMoving() ? null : targetNear();
     if (target === null && document.activeElement === act) title.focus({ preventScroll: true });
-    act.hidden = target === null;
+    act.classList.toggle('office__act--idle', target === null);
     const label = target ? actLabel(target) : '';
     if (target) act.textContent = label;
     const changed = label !== offered;
@@ -346,7 +364,10 @@ export function officeScreen(nav, params, { bestLabel }) {
     refreshHud();
     refreshAct();
     if (script.then === 'coach') openCoach();
-    else title.focus({ preventScroll: true });
+    else {
+      title.focus({ preventScroll: true });
+      follow();
+    }
   }
 
   /** The final answer of a side quest: the contract grades it, and the scene for that answer plays. */
@@ -488,6 +509,25 @@ export function officeScreen(nav, params, { bestLabel }) {
     sized = true;
   }
 
+  /**
+   * Scrolls the page, when it has to, so the tile the player is on or stepping onto stays on screen with a few
+   * tiles around it. The walking keys do not scroll the page, so on a window shorter than the map the player
+   * could otherwise walk out of sight.
+   */
+  function follow() {
+    const box = canvas.getBoundingClientRect();
+    if (!box.height) return;
+    const tile = walker.standing();
+    const size = box.height / OFFICE.height;
+    const top = box.top + Math.max(0, tile.y - FOLLOW_MARGIN) * size;
+    const bottom = box.top + Math.min(OFFICE.height, tile.y + 1 + FOLLOW_MARGIN) * size;
+    const height = document.documentElement.clientHeight;
+    let by = 0;
+    if (top < 0) by = top;
+    else if (bottom > height) by = Math.min(bottom - height, top);
+    if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
+
   function scene(now) {
     const still = reducedMotion();
     const { floor } = walker;
@@ -504,7 +544,10 @@ export function officeScreen(nav, params, { bestLabel }) {
 
   function tick(now) {
     frame = window.requestAnimationFrame(tick);
-    if (!sized) fit();
+    if (!sized) {
+      fit();
+      if (sized) follow();
+    }
     if (!sized) return;
     if (opening) {
       // Opened once the screen is on the page, so the first line is focused and read out.

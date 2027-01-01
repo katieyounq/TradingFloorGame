@@ -1,5 +1,5 @@
 /**
- * The player: avatar, personal cash, shop items, hidden cash found, drill and side-quest records, the
+ * The player: name, avatar, personal cash, shop items, hidden cash found, drill and side-quest records, the
  * interview notebook's pages, story flags and career stage.
  * Cash is the player's own money in whole dollars; it is separate from trading P&L and never changes a score.
  * Saved in a Storage-like object (e.g. localStorage). Stored data is untrusted: it is parsed in
@@ -118,6 +118,8 @@ const DEFAULT_BODY = 'nonbinary';
 /** 'cap' was an accessory in legacy saves; it is headwear now. */
 const LEGACY_CAP = 'cap';
 const MAX_SHUFFLE = 0xffffffff;
+/** The longest name a player can have, in characters. */
+export const NAME_MAX = 20;
 
 function defaultAvatar() {
   return { ...Object.fromEntries(SLOTS.map((slot) => [slot, AVATAR[slot][0].id])), body: DEFAULT_BODY };
@@ -126,12 +128,12 @@ function defaultAvatar() {
 /**
  * @param {number} [seed] an integer drawn once by the caller for this save; it fixes the on-screen order of
  *   quest choices (reduced to 32 bits; anything that is not a number counts as 0)
- * @returns {object} a Player (see src/contracts.js): not created, default free avatar, cash 0,
+ * @returns {object} a Player (see src/contracts.js): not created, no name, default free avatar, cash 0,
  *   nothing owned, found, played or started, standing at the lobby spawn (at: null)
  */
 export function newPlayer(seed = 0) {
   return {
-    created: false, avatar: defaultAvatar(), cash: 0, owned: [], searched: [], paid: {}, flags: [], hired: false,
+    created: false, name: '', avatar: defaultAvatar(), cash: 0, owned: [], searched: [], paid: {}, flags: [], hired: false,
     at: null, drill: newDrill(), quests: {}, pages: [], shuffle: seed >>> 0,
   };
 }
@@ -143,6 +145,17 @@ function findOption(slot, optionId) {
 function canWear(owned, slot, optionId) {
   const found = findOption(slot, optionId);
   return found !== undefined && (found.price === 0 || owned.includes(optionId));
+}
+
+/**
+ * A name as the game keeps it: plain text on one line. Anything that is not a string counts as no name.
+ * Control and other invisible characters are removed, runs of spaces become one space, the ends are trimmed and
+ * the result is cut to NAME_MAX characters (whole characters, never half of a surrogate pair).
+ */
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/\p{C}/gu, ' ').replace(/\s+/gu, ' ').trim();
+  return [...text].slice(0, NAME_MAX).join('').trim();
 }
 
 function cleanCash(value) {
@@ -220,7 +233,8 @@ function cleanShuffle(value) {
 /**
  * @param {Storage|null} storage Storage-like object with getItem
  * @returns {object} a valid Player. A new player when storage is missing, unreadable or holds invalid data;
- *   otherwise invalid parts are dropped or defaulted: unknown item, spot, flag, quest and page ids; cash that
+ *   otherwise invalid parts are dropped or defaulted: a name that is not plain one-line text of at most
+ *   NAME_MAX characters (cleaned as setName does; '' when it is not a string); unknown item, spot, flag, quest and page ids; cash that
  *   is not a whole number of dollars >= 0 (cash above CASH_MAX is capped); avatar options that are not free and
  *   not owned; an `at` that is not a walkable tile of a known floor; drill and quest records that break their
  *   own rules (cleanDrill, cleanQuests); a shuffle that is not a 32-bit whole number.
@@ -247,6 +261,7 @@ export function loadPlayer(storage) {
   const earned = [...earnedPages(quests), ...(flags.includes('coach-met') ? [MATH_PAGE] : [])];
   return {
     created,
+    name: cleanName(data.name),
     avatar: cleanAvatar(data.avatar, created ? owned : []),
     cash: cleanCash(data.cash),
     owned,
@@ -270,10 +285,10 @@ export function loadPlayer(storage) {
 export function savePlayer(storage, player) {
   try {
     const {
-      created, avatar, cash, owned, searched, paid, flags, hired, at, drill, quests, pages, shuffle,
+      created, name, avatar, cash, owned, searched, paid, flags, hired, at, drill, quests, pages, shuffle,
     } = player;
     storage.setItem(PLAYER_KEY, JSON.stringify({
-      created, avatar, cash, owned, searched, paid, flags, hired, at, drill, quests, pages, shuffle,
+      created, name, avatar, cash, owned, searched, paid, flags, hired, at, drill, quests, pages, shuffle,
     }));
     return true;
   } catch {
@@ -311,6 +326,19 @@ export function createCharacter(player, avatar) {
     }
   }
   return { ...player, created: true, avatar: Object.fromEntries(SLOTS.map((slot) => [slot, avatar[slot]])) };
+}
+
+/**
+ * Names the player, or clears the name. The name is optional, is only ever shown back to the player, and never
+ * changes a rule or a score.
+ * @param {object} player a Player
+ * @param {*} name what was typed
+ * @returns {object} the Player with the name as plain one-line text of at most NAME_MAX characters: control and
+ *   invisible characters removed, runs of spaces made one, ends trimmed. '' (no name) for anything that is not a
+ *   string or has nothing left. Never throws.
+ */
+export function setName(player, name) {
+  return { ...player, name: cleanName(name) };
 }
 
 /**

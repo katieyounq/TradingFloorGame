@@ -20,14 +20,17 @@ function onControl(event) {
 
 /**
  * @param {object} options
- *   isBusy(): true while a dialogue, panel or ride is open (walking keys are then left alone)
+ *   isBusy(): true while a dialogue, panel or ride is open (walking keys are then left alone, unless
+ *     onWalkAway takes them)
+ *   onWalkAway(): a direction was pressed while busy; returns true if that closed what was open (a small panel
+ *     beside the map, such as the elevator's), so the player walks away from it with the same key
  *   onManual(): a direction was pressed (cancels a tap-to-walk)
  *   onInteract(): Space or Enter away from any button, while not busy
  *   onAdvance(): Space or Enter away from any button, while busy
  *   onEscape(): Escape while busy
  * @returns {{ next, clear, pad, detach }} pad: the on-screen arrow buttons (an element)
  */
-export function createInput({ isBusy, onManual, onInteract, onAdvance, onEscape }) {
+export function createInput({ isBusy, onManual, onInteract, onAdvance, onEscape, onWalkAway = () => false }) {
   const held = []; // directions held down, most recent last
   const downAt = {};
   let taps = [];
@@ -67,16 +70,20 @@ export function createInput({ isBusy, onManual, onInteract, onAdvance, onEscape 
       event.preventDefault();
       return;
     }
+    const typing = event.target instanceof Element && event.target.closest('input, select, textarea') !== null;
     if (isBusy()) {
       if (event.key === 'Escape') onEscape();
       else if (confirm && !onControl(event)) {
         onAdvance();
         event.preventDefault();
+      } else if (direction && !typing && !event.repeat && onWalkAway()) {
+        event.preventDefault();
+        press(direction);
       }
       return;
     }
     if (direction) {
-      if (event.target instanceof Element && event.target.closest('input, select, textarea')) return;
+      if (typing) return;
       event.preventDefault();
       if (!event.repeat) press(direction);
     } else if (confirm && !onControl(event)) {

@@ -1,5 +1,6 @@
 /**
- * The office HUD: the player's badge (their face, the badge they hold and their career title), their own cash,
+ * The office HUD: the player's badge (their face, then their name under their career title or, with no name, their
+ * career title under the badge they hold), their own cash,
  * the floor they are on, one line saying what to do next, a smaller line for a side quest under way, and the
  * button that opens the interview notebook.
  */
@@ -40,13 +41,14 @@ export function createHud(look, { onNotebook }) {
   ]);
 
   /**
-   * state: { stage, cash, floor, goal: string, side: string ('' for none), pages: number, pagesTotal: number,
-   * look }
+   * state: { stage, name: string ('' for none), cash, floor, goal: string, side: string ('' for none),
+   * pages: number, pagesTotal: number, look }
+   * With a name the badge reads like a real one: the name large, the career title above it.
    */
   function update(state) {
     badge.className = `hud__badge hud__badge--${state.stage}`;
-    badgeKind.textContent = BADGE_NAMES[state.stage];
-    title.textContent = STAGE_NAMES[state.stage];
+    badgeKind.textContent = state.name ? STAGE_NAMES[state.stage] : BADGE_NAMES[state.stage];
+    title.textContent = state.name || STAGE_NAMES[state.stage];
     cash.textContent = formatDollars(state.cash);
     floorName.textContent = floorLine(state.floor);
     goal.textContent = state.goal;

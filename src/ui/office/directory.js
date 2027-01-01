@@ -14,7 +14,7 @@ import { QUEST_TEXT } from './questText.js';
 
 function label(thing, marks) {
   if (thing.kind === 'elevator') return 'Elevator';
-  if (thing.kind === 'mirror') return 'Mirror: change your look';
+  if (thing.kind === 'mirror') return 'Mirror: change your look or name';
   if (thing.kind === 'shop') return `${STALLS[thing.stall].kind}: ${CAST[thing.id].title} (${CAST[thing.id].name})`;
   const note = {
     goal: ' (your next step)', done: ' (desk passed)', quest: ' (has something for you)',
@@ -43,5 +43,6 @@ export function directoryPanel({ floor, marks, sideSpot, pages, onChoose, onNote
     el('p', { className: 'panel__lead', text: 'Choose who or what to walk to.' }),
     el('ul', { className: 'directory' }, entries.map((entry) => el('li', {}, [entry]))),
     button('Close', onClose, 'btn btn--ghost'),
+    el('p', { className: 'muted office__hint', text: 'Walking away or pressing Escape also closes this.' }),
   ]);
 }

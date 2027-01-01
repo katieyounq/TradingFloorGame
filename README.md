@@ -16,7 +16,8 @@ limits.
 
 ## How to play
 
-- **Make your character** (woman, man or non-binary, then any hair, outfit and accessories) and walk in. The
+- **Make your character** (woman, man or non-binary, then any hair, outfit and accessories, and a name
+  for your badge if you want one) and walk in. The
   recruiter in the lobby gives you a visitor badge.
 - **Walk** with the arrow keys or WASD, or tap where you want to go. **Space or Enter** talks to the person next to
   you, or searches the furniture you are facing. The **Floor directory** lists everyone on the floor as buttons, so
@@ -32,7 +33,7 @@ limits.
 
 | Floor | What's there |
 |---|---|
-| Lobby | The recruiter and security; stalls for outfits, hair, accessories and firm merch; a mirror to change your look; a coach who runs timed mental math drills in the style of trading interviews |
+| Lobby | The recruiter and security; stalls for outfits, hair, accessories and firm merch; a mirror to change your look or name; a coach who runs timed mental math drills in the style of trading interviews |
 | Bond desk | Four mentors, Levels 1–4 |
 | Options desk | Four mentors, Levels 5–8 |
 | Executive floor | The head of trading and the final exam |

@@ -1,14 +1,15 @@
 /**
  * The lobby's panels for the player's look. Each of the four stalls (tailor, barber, accessories, merchandise)
  * sells the avatar options that carry its name in Option.stall, paid for with the player's own cash; the mirror
- * changes into anything that is free or already bought.
+ * changes into anything that is free or already bought, and is where the player's name can be changed.
  */
-import { AVATAR, canBuy, buy, wear } from '../../contracts.js';
+import { AVATAR, canBuy, buy, wear, setName } from '../../contracts.js';
 import { el, button } from '../dom.js';
 import { formatDollars } from '../format.js';
 import { play } from '../sound.js';
 import { spriteCanvas } from './sprites.js';
 import { avatarPicker, cropFor, SLOTS, SLOT_NAMES, OPTION_NAMES } from './avatarPicker.js';
+import { nameField } from './nameField.js';
 import { panelHead } from './panelHost.js';
 import { nameLine } from './story.js';
 import { CAST } from './cast.js';
@@ -122,7 +123,7 @@ export function stallPanel({ thing, getPlayer, onChange, onClose }) {
 }
 
 /**
- * The mirror: change into anything free or owned. Same callbacks as the shop.
+ * The mirror: change into anything free or owned, and change or clear the name. Same callbacks as the shop.
  * @returns {HTMLElement}
  */
 export function mirrorPanel({ getPlayer, onChange, onClose }) {
@@ -137,11 +138,16 @@ export function mirrorPanel({ getPlayer, onChange, onClose }) {
       picker.refresh(changed.avatar);
     },
   });
+  const naming = nameField({
+    name: getPlayer().name,
+    onChange: (text) => onChange(setName(getPlayer(), text)),
+  });
   return el('div', { className: 'panel' }, [
     panelHead('Mirror'),
-    el('p', { className: 'panel__lead', text: 'Change into anything you own. New things are at the four stalls '
-      + 'around the lobby.' }),
+    el('p', { className: 'panel__lead', text: 'Change your name, or change into anything you own. New things are '
+      + 'at the four stalls around the lobby.' }),
     el('div', { className: 'wardrobe__top' }, [el('div', { className: 'wardrobe__preview' }, [preview.node])]),
+    naming.node,
     picker.node,
     button('Done', onClose, 'btn btn--primary'),
   ]);

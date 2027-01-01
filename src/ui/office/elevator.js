@@ -38,5 +38,6 @@ export function elevatorPanel({ progress, player, currentId, onRide, onClose }) 
     el('ul', { className: 'lift' }, floors),
     status,
     button('Step back out', onClose, 'btn btn--ghost'),
+    el('p', { className: 'muted office__hint', text: 'Walking away or pressing Escape also steps back out.' }),
   ]);
 }

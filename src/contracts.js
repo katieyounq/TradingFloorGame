@@ -436,9 +436,10 @@
  *   levelPassed(progress, level) -> boolean   1–7: progress.unlocked includes level + 1; 8: best[8] >= 1; else false.
  *     LAST_LEVEL: 8. The UI must not infer passes itself.
  *
- * src/game/career.js — the player: avatar, cash, items, story, drill and quest records
+ * src/game/career.js — the player: name, avatar, cash, items, story, drill and quest records
  *   Player = {
  *     created: boolean,            // false until the character creator is finished
+ *     name: string,                // '' = no name; plain one-line text, at most NAME_MAX (20) characters
  *     avatar: { body, skin, hair, hairColor, outfit, accessory, headwear },   // option ids from AVATAR
  *     cash: integer 0–CASH_MAX, owned: string[] (items bought), searched: string[] (spot ids searched),
  *     paid: { [level]: integer },  // best level score already paid for, levels 1–8
@@ -460,16 +461,19 @@
  *   PRESETS: { woman, man, nonbinary } -> a complete avatar of free options (the creator's starting looks).
  *   PAY: { firstPass: 60, newBest: 10, offer: 250 } whole dollars. CASH_MAX: 99999. OFFER_SCORE = FINAL_EXAM.
  *     gradeCutoffs.C (5500; tested).
- *   newPlayer(seed = 0) -> Player   not created, default free avatar (body 'nonbinary'), cash 0, nothing owned or
+ *   newPlayer(seed = 0) -> Player   not created, no name, default free avatar (body 'nonbinary'), cash 0, nothing owned or
  *     found; the UI passes a random integer once, at character creation.
- *   loadPlayer(storage) -> Player   key 'tradingFloor.player'; untrusted: invalid parts dropped or defaulted (unknown
- *     ids, bad cash, avatar options neither free nor owned, an `at` that is not a walkable tile of a known floor,
+ *   loadPlayer(storage) -> Player   key 'tradingFloor.player'; untrusted: invalid parts dropped or defaulted (a name
+ *     is cleaned as setName does, unknown ids, bad cash, avatar options neither free nor owned, an `at` that is not a walkable tile of a known floor,
  *     malformed drill and quest records). Cross-field: hired only with 'badge'; 'offer-seen' only with hired; while
  *     not created the avatar keeps only free options; a stored `collected` list is read as searched; quest-granted
  *     flags and pages are derived from finished quest steps and 'coach-met'. Never throws.
  *   savePlayer(storage, player) -> boolean   never throws
  *   resetGame(storage) -> boolean   removes the player and progress keys; never throws
  *   createCharacter(player, avatar) -> Player   created: true; RangeError unless every option is free
+ *   setName(player, name) -> Player   the name is optional and only ever shown back to the player (the UI sets it
+ *     with textContent). Kept as plain one-line text: control and invisible characters removed, runs of spaces made
+ *     one, ends trimmed, cut to NAME_MAX characters; '' for a non-string or nothing left. Never throws.
  *   wear(player, slot, optionId) -> Player   RangeError unless the option exists and is free or owned
  *   canBuy(player, itemId) -> { ok, reason: null | 'owned' | 'cash' | 'unknown' }; buy(player, itemId) -> Player
  *   search(player, spot) -> { player, amount }   the first search of a cash spot pays its amount; later ones 0
@@ -558,8 +562,8 @@ export {
   elevatorFloors, levelOpen,
 } from './game/office.js';
 export {
-  CASH_MAX, FLAGS, AVATAR, PRESETS, PAY, OFFER_SCORE, newPlayer, loadPlayer, savePlayer, resetGame, createCharacter,
-  wear, canBuy, buy, search, setFlag, moveTo, payForLevel, examOffer, acceptOffer, careerStage, nextGoal,
+  CASH_MAX, NAME_MAX, FLAGS, AVATAR, PRESETS, PAY, OFFER_SCORE, newPlayer, loadPlayer, savePlayer, resetGame,
+  createCharacter, setName, wear, canBuy, buy, search, setFlag, moveTo, payForLevel, examOffer, acceptOffer, careerStage, nextGoal,
 } from './game/career.js';
 export { DRILL, createDrillRound, checkDrillAnswer, drillResult, drillTierOpen, payForDrill } from './game/drill.js';
 export {
